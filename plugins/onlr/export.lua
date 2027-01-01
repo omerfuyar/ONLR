@@ -25,8 +25,10 @@ local status = "" -- what the last export did
 ---@type { steps: string[], step: integer, started: number, line: string? }?
 local task = nil
 local ticker = nil ---@type ecs.Timer?
+local shaderTimer = nil ---@type ecs.Timer?
 local activeWorker = nil ---@type ecs.Worker?
 local activeTemps = nil ---@type string[]?
+local exportGen = 0
 
 ecs.event.declare("exported", "The export says what it did, which the Export panel shows")
 
@@ -95,6 +97,10 @@ local function ended(text, isError, targets)
   task = nil
   activeWorker = nil
   activeTemps = nil
+  if shaderTimer then
+    shaderTimer:stop()
+    shaderTimer = nil
+  end
   if ticker then
     ticker:stop()
     ticker = nil
@@ -108,16 +114,28 @@ local function endedWith(path)
   tell(path)
 end
 
--- Stops a running export worker and removes any partial output files.
+-- Stops any running export step (shader check, worker or Android tool) and removes partial output files.
 local function cancelExport()
-  if not activeWorker then
+  if not activeWorker and not shaderTimer and not android.building() and not task then
     return
   end
+  exportGen = exportGen + 1
   local worker = activeWorker
+  local timer = shaderTimer
   local temps = activeTemps
+  local building = android.building()
   activeWorker = nil
+  shaderTimer = nil
   activeTemps = nil
-  worker:stop()
+  if timer then
+    timer:stop()
+  end
+  if worker then
+    worker:stop()
+  end
+  if building then
+    android.cancel()
+  end
   removeTemps(temps)
   ended("Export cancelled.")
   tell(nil, "The export was cancelled.")
@@ -134,12 +152,13 @@ local function startWorker(steps, job, temps, onDone, keepTask)
   if not keepTask then
     step(steps)
   end
+  local gen = exportGen
   activeTemps = temps
   local worker, err = ecs.worker.start({
     file = "export_worker.lua",
     input = job,
     message = function(msg)
-      if not task or type(msg) ~= "table" then
+      if gen ~= exportGen or not task or type(msg) ~= "table" then
         return
       end
       if not keepTask and type(msg.step) == "number" then
@@ -151,6 +170,10 @@ local function startWorker(steps, job, temps, onDone, keepTask)
       ecs.event.emit("onlr.exported", status)
     end,
     done = function(ok, result)
+      if gen ~= exportGen then
+        removeTemps(temps)
+        return
+      end
       activeWorker = nil
       activeTemps = nil
       if not ok then
@@ -373,9 +396,9 @@ local function prepare()
   return folder
 end
 
----Whether an export is already running (a worker or Android Gradle).
+---Whether an export is already running (a shader check, worker or Android tool).
 local function exportBusy()
-  return task ~= nil or activeWorker ~= nil or android.building()
+  return task ~= nil or activeWorker ~= nil or shaderTimer ~= nil or android.building()
 end
 
 ---Writes the .love file on a background worker: a zip archive of the project's folder, with main.lua at its root (DESIGN 14.1).
@@ -573,7 +596,7 @@ local function exportLinux()
     iconPng = iconPng,
   }
   local stepLabel = isAppImage and "Packing the Linux AppImage" or "Packing the Linux build"
-  startWorker({ "Packing the .love file", stepLabel }, job, { tempLove, path .. ".part" }, function(ok, result)
+  startWorker({ "Packing the .love file", stepLabel }, job, { tempLove, tempLove .. ".part", path .. ".part" }, function(ok, result)
     if not ok then
       return ended("The Linux build was not written: " .. tostring(result), true)
     end
@@ -621,7 +644,7 @@ local function exportWindows()
       fileName = name .. ".exe",
     },
   }
-  startWorker({ "Packing the .love file", "Packing the Windows build" }, job, { tempLove, path .. ".part" }, function(ok, result)
+  startWorker({ "Packing the .love file", "Packing the Windows build" }, job, { tempLove, tempLove .. ".part", path .. ".part" }, function(ok, result)
     if not ok then
       return ended("The Windows build was not written: " .. tostring(result), true)
     end
@@ -653,8 +676,16 @@ local function checkShaders(shaders, done)
     return done(nil, "The shaders cannot be checked as GLSL ES, which a phone runs, since the node preview does not run.")
   end
   local waited = 0
+  local gen = exportGen
   local timer
   timer = ecs.timer.start(0.1, true, function()
+    if gen ~= exportGen then
+      timer:stop()
+      if shaderTimer == timer then
+        shaderTimer = nil
+      end
+      return
+    end
     waited = waited + 0.1
     local failing, missingAnswer = {}, false
     for _, path in ipairs(shaders) do
@@ -670,11 +701,15 @@ local function checkShaders(shaders, done)
       return
     end
     timer:stop()
+    if shaderTimer == timer then
+      shaderTimer = nil
+    end
     if missingAnswer then
       return done(nil, "The node preview did not check every shader as GLSL ES in ten seconds.")
     end
     done(failing)
   end)
+  shaderTimer = timer
 end
 
 -- What the Android build needs, each found or not (DESIGN 14.3, 14.4).
@@ -803,13 +838,20 @@ local function exportAndroid(password)
   if not icons then
     return say(iconError, true)
   end
+  local gen = exportGen
   local function make(alias)
+    if gen ~= exportGen then
+      return
+    end
     if not build.signed then
       step({ "Checking the shaders for phones", "Filling love-android with the game", "Building with Gradle" })
     else
       step()
     end
     checkShaders(phoneShaders(collectPaths()), function(failing, why)
+      if gen ~= exportGen then
+        return
+      end
       if not failing then
         return ended(why, true)
       end
@@ -832,6 +874,9 @@ local function exportAndroid(password)
       local gameLove = found.source .. "app/src/embed/assets/game.love"
       local job = { kind = "androidLove", outPath = gameLove, projectFiles = collectPaths() }
       startWorker(nil, job, { gameLove .. ".part" }, function(packed, packErr)
+        if gen ~= exportGen then
+          return
+        end
         if not packed then
           return ended("The .love file was not written: " .. tostring(packErr), true)
         end
@@ -841,12 +886,19 @@ local function exportAndroid(password)
         -- the variant that records the microphone only when the game does, LÖVE's t.audio.mic, as Android then asks the player (DESIGN 14.3)
         local record = type(manifest.audio) == "table" and manifest.audio.mic == true
         android.build(found.source, found.sdk, found.jdk, build, record, function(text, isError)
+          if gen ~= exportGen then
+            return
+          end
           console.add(text, isError and "error" or "info", nil, "export")
           if task then
             task.line = text
             ecs.event.emit("onlr.exported", status)
           end
         end, function(made, message)
+          if gen ~= exportGen then
+            ecs.event.emit("onlr.exported", status)
+            return
+          end
           if not made then
             return ended(message or "Gradle's build failed.", true)
           end
@@ -859,6 +911,10 @@ local function exportAndroid(password)
           step()
           say("Signing with the key " .. tostring(key))
           android.sign(found.jdk, found.sdk, tostring(key), tostring(alias), tostring(password), made, path, function(signed, signError)
+            if gen ~= exportGen then
+              ecs.event.emit("onlr.exported", status)
+              return
+            end
             if not signed then
               return ended(signError, true)
             end
@@ -874,6 +930,10 @@ local function exportAndroid(password)
   -- the key is read before the build, which takes minutes, so a wrong password is said at once
   step({ "Reading the key", "Checking the shaders for phones", "Filling love-android with the game", "Building with Gradle", "Signing" })
   android.keyAlias(found.jdk, tostring(key), tostring(password), function(alias, message)
+    if gen ~= exportGen then
+      ecs.event.emit("onlr.exported", status)
+      return
+    end
     if not alias then
       return ended(message, true)
     end
@@ -891,11 +951,15 @@ local function makeAndroidKey(path, name, password)
   if not jdk then
     return say("Making a key needs JDK 17, whose keytool makes it. The Export panel says where to get it, under Needs.", true)
   end
+  local openedFolder = project.folder()
   local function made(file, author, secret)
     if not file:match("%.[%w]+$") then
       file = file .. ".jks"
     end
     android.makeKey(jdk, file, author, secret, function(ok, message)
+      if project.folder() ~= openedFolder then
+        return
+      end
       if not ok then
         return say(message, true)
       end
@@ -1242,10 +1306,8 @@ function Export:view(surface)
     if task.line then
       lines[#lines + 1] = ui.text(task.line, { style = STYLES.note, wrap = true })
     end
-    if activeWorker then
+    if activeWorker or shaderTimer or android.building() then
       lines[#lines + 1] = ui.button("Cancel", { id = "cancel", tooltip = "Cancel export", onClick = cancelExport })
-    elseif android.building() and task.steps[task.step] == "Building with Gradle" then
-      lines[#lines + 1] = ui.button("Cancel", { id = "cancel", tooltip = "Cancel Gradle build", onClick = android.cancel })
     end
     out[#out + 1] = ui.section("Exporting", { id = "progress", fold = false }, lines)
   elseif busy then
@@ -1262,7 +1324,7 @@ function Export:testState()
   -- not read back; a test finds the folder's field and export progress here
   return {
     folder = ui.rect(self.panel, "folder"),
-    busy = task ~= nil or activeWorker ~= nil or android.building(),
+    busy = exportBusy(),
     status = status,
     step = task and task.step or nil,
     line = task and task.line or nil,

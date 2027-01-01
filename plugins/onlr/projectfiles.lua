@@ -750,6 +750,18 @@ local function edit(label, fn, merge)
   return true
 end
 
+-- Crash recovery (DESIGN 13.6): while a file has changes that are not saved, the editor keeps a copy of its text in .onlr/recovery/,
+-- under the file's own path, and the project's files are written only by a save. A file that is saved or discarded loses its copy, and
+-- a clean close takes the folder away; so a project that opens with copies there was left by an editor that ended without a close.
+local RECOVERY = ".onlr/recovery/"
+
+local function dropRecovery(file)
+  if file and file.recovered then
+    fs.remove(absolute(RECOVERY .. file.path))
+    file.recovered = nil
+  end
+end
+
 -- Takes away a file that a change made, for its undo, or writes it again, for its redo, so the files on disk are as they were (DESIGN 13.5,
 -- 13.6). The record holds its text. A script is its author's: it stays when something was written in it since, and is not written over.
 local function stepMade(path, text, field)
@@ -769,6 +781,7 @@ local function stepMade(path, text, field)
     say(("%s stays, as something was written in it since it was made."):format(path))
   end
   local p = assert(cache.P)
+  dropRecovery(p.files[path])
   p.files[path], p.nodeFiles = nil, nil
 end
 
@@ -833,11 +846,6 @@ end
 
 -- Saving
 
--- Crash recovery (DESIGN 13.6): while a file has changes that are not saved, the editor keeps a copy of its text in .onlr/recovery/,
--- under the file's own path, and the project's files are written only by a save. A file that is saved or discarded loses its copy, and
--- a clean close takes the folder away; so a project that opens with copies there was left by an editor that ended without a close.
-local RECOVERY = ".onlr/recovery/"
-
 -- Files in a question, each on a line of its own, and how many more there are, as a box of many lines would not fit the window.
 local NAMED = 10
 local function listed(paths)
@@ -889,10 +897,7 @@ local function saveFile(file, sure)
     return false, message
   end
   file.disk, file.saved, file.dirty, file.handwritten, file.kept, file.text = text, text, false, false, nil, text
-  if file.recovered then
-    fs.remove(absolute(RECOVERY .. file.path))
-    file.recovered = nil
-  end
+  dropRecovery(file)
   return true
 end
 
@@ -912,8 +917,7 @@ local function keepRecovery()
         end
       end
     elseif file.recovered then
-      fs.remove(absolute(RECOVERY .. path))
-      file.recovered = nil
+      dropRecovery(file)
     end
   end
 end
@@ -1093,6 +1097,12 @@ end
 -- and the number that the change, its undo and its redo have. A file that it takes away is set aside as the editor holds it, with its changes that are
 -- not saved, and is taken up again when the same change brings it back. So its records stay, as the history brings it back before it comes to them, and
 -- the editor asks nothing, as it does of a file that goes outside it (DESIGN 13.6).
+local function touchesTypePath(path)
+  return path == "components" or path:match("^components/") ~= nil
+    or path == "ira-scripts" or path:match("^ira%-scripts/") ~= nil
+    or path == "packages" or path:match("^packages/") ~= nil
+end
+
 ---@param gone string[]
 ---@param came string[]
 ---@param change integer
@@ -1101,16 +1111,16 @@ local function followPanel(gone, came, change)
   if not p then
     return
   end
-  local aside, changed = p.aside[change] or {}, {}
+  local aside, changed, typesChanged = p.aside[change] or {}, {}, false
   p.aside[change] = aside
+  for _, away in ipairs(gone) do
+    typesChanged = typesChanged or touchesTypePath(away)
+  end
   for path, file in pairs(p.files) do
     for _, away in ipairs(gone) do
       if path == away or path:sub(1, #away + 1) == away .. "/" then
         aside[path], p.files[path] = not file.missing and file or nil, nil
-        if file.recovered then
-          fs.remove(absolute(RECOVERY .. path))
-          file.recovered = nil
-        end
+        dropRecovery(file)
         changed[#changed + 1] = path
         break
       end
@@ -1125,6 +1135,7 @@ local function followPanel(gone, came, change)
     end
   end
   for _, path in ipairs(came) do
+    typesChanged = typesChanged or touchesTypePath(path)
     local info = fs.info(absolute(path))
     if info and info.type == "folder" then
       walk(path, bring)
@@ -1136,6 +1147,11 @@ local function followPanel(gone, came, change)
   if #changed > 0 then
     table.sort(changed)
     emitChanged(changed, true)
+  end
+  if typesChanged then
+    scanTypes()
+    forgetTypes(p)
+    ecs.event.emit("onlr.types")
   end
 end
 
@@ -1196,6 +1212,7 @@ local function diskChanged()
         if file and keep then
           keepEditors(file, nil)
         elseif file and not file.missing then
+          dropRecovery(file)
           dropHistory(path)
           p.files[path] = nil
           reread[#reread + 1] = path
@@ -1211,6 +1228,7 @@ local function diskChanged()
         if keep and file then
           keepEditors(file, text)
         else
+          dropRecovery(file)
           dropHistory(path)
           p.files[path] = nil
           getFile(path)

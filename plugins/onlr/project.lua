@@ -606,24 +606,27 @@ local functions = {
   typeOfFile = { sig = "value(string path)", doc = "The component type of a script or an ira-script, by its path in the project or anywhere; nil for another file",
     fn = typeOfFile },
   addScripts = { sig = "value(string file, value paths, value dropped)",
-    doc = "Add the component types of dropped scripts and ira-scripts to nodes, as Add component does; gives how many types (DESIGN 13.4)",
+    doc = "Add the component types of dropped scripts and ira-scripts to nodes as one atomic change; gives how many types (DESIGN 13.4)",
     fn = function(file, paths, dropped)
-      local count = 0
+      local names, seen = {}, {}
       for _, path in ipairs(dropped) do
         local name = typeOfFile(path)
-        if name then
-          count = count + 1
-          addComponent(file, paths, name)
+        if name and not seen[name] then
+          seen[name] = true
+          names[#names + 1] = name
         end
       end
-      for _, path in ipairs(count > 0 and paths or {}) do
-        local node = tree(file).index[path]
-        local closed = node and edits.closed(node)
-        if closed then
-          say(closed, nil, "warn")
+      if #names > 0 then
+        edits.addComponents(file, paths, names)
+        for _, path in ipairs(paths) do
+          local node = tree(file).index[path]
+          local closed = node and edits.closed(node)
+          if closed then
+            say(closed, nil, "warn")
+          end
         end
       end
-      return count
+      return #names
     end },
   typeInfo = { sig = "value(string type)", doc = "What the preview answered of a type: its properties, or nil; after a change, the old answer until the new one comes", fn = function(name)
     return cache.P and cache.P.types[name]
@@ -846,6 +849,7 @@ part.componentNeeds = componentNeeds
 part.ordered = cache.ordered
 part.moveRefusal = edits.moveRefusal
 part.topmost = edits.topmost
+part.dropFiles = edits.dropFiles
 for name, entry in pairs(functions) do
   part[name] = entry.fn
 end

@@ -13,6 +13,7 @@ function love.conf(t)
   for name in pairs(t.modules) do
     t.modules[name] = false
   end
+  t.modules.timer = true
 end
 ]]
 
@@ -63,6 +64,15 @@ if norm:find("GradleWrapperMain", 1, true) then
     fail("no task " .. task)
   end
   say("> Task :app:" .. task)
+  if readAll("hold_gradle.txt") then
+    say("> Task :app:holding")
+    for _ = 1, 400 do
+      if not readAll("hold_gradle.txt") then
+        break
+      end
+      love.timer.sleep(0.05)
+    end
+  end
   local props = (readAll("gradle.properties") or ""):gsub("\r\n", "\n"):gsub("\n$", "")
   local hasGame = readAll("app/src/embed/assets/game.love") ~= nil
   local icon = readAll("app/src/main/res/drawable-xxxhdpi/love.png") or ""
@@ -334,6 +344,41 @@ local function androidTest(test)
       "the release .apk is aligned, then signed with the newest build tools:\n" .. release)
     test.call("onlr.setSetting", "androidBuild", nil)
     test.call("onlr.setSetting", "androidKey", nil)
+  end
+  -- Cancelling and closing the project while Gradle runs stops the build cleanly without leaving busy state or writing an apk.
+  do
+    local exportPanel = help.panelOf(test, "onlr.export")
+    local exportRect = test.rect(exportPanel)
+    local holdFile = androidSource .. "hold_gradle.txt"
+    os.remove("out/Editor-android.apk")
+    help.write(holdFile, "hold\n")
+    test.call("onlr.exportAndroid")
+    check(help.waitUntil(test, function()
+      local s = test.panel(exportPanel).test
+      return s.cancel ~= nil and tostring(s.line):find("holding", 1, true) ~= nil
+    end, 15), "Android Gradle build exposes Cancel button while running")
+    local cancelRect = test.panel(exportPanel).test.cancel
+    test.click(exportRect.x + cancelRect.x + cancelRect.width / 2, exportRect.y + cancelRect.y + cancelRect.height / 2)
+    check(help.waitUntil(test, function()
+      local s = test.panel(exportPanel).test
+      return not s.busy and tostring(s.status):find("Export cancelled", 1, true) ~= nil
+    end, 10), "Cancel button stops running Android Gradle build and clears busy state")
+    check(read("out/Editor-android.apk") == "", "cancelled Android export writes no .apk")
+    -- Closing the project while Gradle runs also cancels it cleanly
+    local projectHere = help.here(test)
+    test.call("onlr.exportAndroid")
+    check(help.waitUntil(test, function()
+      local s = test.panel(exportPanel).test
+      return s.busy and tostring(s.line):find("holding", 1, true) ~= nil
+    end, 15), "second Android Gradle build started")
+    test.call("onlr.close")
+    check(help.waitUntil(test, function()
+      return not test.panel(exportPanel).test.busy
+    end, 10), "closing project cancels running Android Gradle build and clears busy state")
+    os.remove(holdFile)
+    check(read("out/Editor-android.apk") == "", "closed-project Android export writes no .apk")
+    test.call("onlr.open", projectHere)
+    help.ready(test)
   end
   help.write("fade.glsl", fade)
   test.call("onlr.setManifest", "orientation", nil)

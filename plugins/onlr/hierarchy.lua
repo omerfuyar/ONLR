@@ -334,28 +334,32 @@ local function dropped(file, id, where, dataType, value)
     return
   end
   if dataType == "file-list" then
-    -- scripts are the node's components; the other files are its children
-    if id and project.addScripts(file, { target.path }, value) > 0 then
-      local rest = {}
-      for _, path in ipairs(value) do
-        rest[#rest + 1] = not project.typeOfFile(path) and path or nil
-      end
-      value = rest
-    end
-    local made = {}
+    -- scripts become components on target when dropped onto a node; node files and images become children in one atomic undo step
+    local scriptTypes, seenScript, childItems = {}, {}, {}
     for _, path in ipairs(value) do
-      -- a file from outside the project is copied in first, after asking (DESIGN 13.4)
-      local inside = project.bringIn(path)
-      local ending = inside and (inside:match("%.(%w+)$") or ""):lower()
-      local madeId, message
-      if inside and project.isNodeFile(inside) then
-        madeId, message = project.addInstance(file, target.path, inside, 0, 0)
-      elseif inside and IMAGES[ending] then
-        local name = inside:match("([^/]*)%.%w+$")
-        madeId, message = services.addNode(file, target.path, { name = name:sub(1, 1):upper() .. name:sub(2), components = { onlr = { sprite = { image = inside } } } })
+      local typeName = id and project.typeOfFile(path) or nil
+      if typeName then
+        if not seenScript[typeName] then
+          seenScript[typeName] = true
+          scriptTypes[#scriptTypes + 1] = typeName
+        end
+      else
+        -- a file from outside the project is copied in first, after asking (DESIGN 13.4)
+        local inside = project.bringIn(path)
+        local ending = inside and (inside:match("%.(%w+)$") or ""):lower()
+        if inside and project.isNodeFile(inside) then
+          childItems[#childItems + 1] = { instance = inside }
+        elseif inside and IMAGES[ending] then
+          local name = inside:match("([^/]*)%.%w+$")
+          childItems[#childItems + 1] = {
+            entry = { name = name:sub(1, 1):upper() .. name:sub(2), components = { onlr = { sprite = { image = inside } } } },
+          }
+        end
       end
+    end
+    local made, warnings = project.dropFiles(file, target.path, scriptTypes, childItems)
+    for _, message in ipairs(warnings) do
       say(nil, message)
-      made[#made + 1] = madeId
     end
     if #made > 0 then
       project.choose(file, made)

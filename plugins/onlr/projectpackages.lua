@@ -467,7 +467,8 @@ local function packages()
     end
     entry.source = originSource or (manifestPkgs[entry.name] and manifestPkgs[entry.name].source) or "local"
     entry.older = upstream ~= nil and entry.theirs ~= nil and older(entry.theirs.version, upstream.version)
-    entry.changed = upstream ~= nil and entry.theirs ~= nil and not entry.older and upstreamDir ~= nil
+    entry.newer = upstream ~= nil and entry.theirs ~= nil and older(upstream.version, entry.theirs.version)
+    entry.changed = upstream ~= nil and entry.theirs ~= nil and not entry.older and not entry.newer and upstreamDir ~= nil
       and not cache.foldersMatch(upstreamDir, absolute("packages/" .. entry.name))
   end
   table.sort(list, function(a, b)

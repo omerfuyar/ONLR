@@ -706,6 +706,70 @@ return {
   os.remove("ira-scripts/pace.lua")
   os.remove("ira-scripts/scopes.lua")
   os.remove("shared/calc.lua")
+  -- Nested ira-scripts (ira-scripts/enemies/bat.lua) keep their subfolder on Copy as Lua script and Convert to script (DESIGN 13.9)
+  do
+    help.makeFolder(test, "ira-scripts/enemies")
+    help.write("ira-scripts/enemies/bat.lua", '---@type onlr.Graph\nreturn {\n  format = 1,\n  properties = { { name = "flap", kind = "number", default = 2 } },\n  blocks = {},\n}\n')
+    test.wait(0.4)
+    test.call("onlr.openGraph", "ira-scripts/enemies/bat.lua")
+    local batPanel
+    check(waitUntil(function()
+      for _, panel in ipairs(test.panels()) do
+        if panel.type == "onlr.graph" and test.panel(panel.id).test.file == "ira-scripts/enemies/bat.lua" then
+          batPanel = panel.id
+          return true
+        end
+      end
+      return false
+    end, 6), "nested ira-script opens in graph panel")
+    local batBoard = test.rect(batPanel)
+    local batRects = function()
+      return test.panel(batPanel).test.rects or {}
+    end
+    local batCopy = assert(batRects().copyLua, "nested ira-script has Copy as Lua script")
+    test.click(batBoard.x + batCopy.x + batCopy.width / 2, batBoard.y + batCopy.y + batCopy.height / 2)
+    check(waitUntil(function()
+      return test.fileDialog() ~= nil
+    end, 8), "nested Copy as Lua script opens save dialog")
+    local batTarget = tostring(test.fileDialog().location)
+    check(batTarget:find("components/enemies/bat_generated%.lua$") ~= nil,
+      "nested Copy as Lua script keeps subfolder in default path: " .. batTarget)
+    -- Refuses clashing components/enemies/bat.lua
+    local batClash = batTarget:gsub("bat_generated%.lua$", "bat.lua")
+    test.fileDialog({ batClash })
+    test.wait(0.3)
+    check(read("components/enemies/bat.lua") == "" and consoleSays("Copy as Lua script does not write components/enemies/bat.lua"),
+      "nested Copy as Lua script refuses clashing components/enemies/bat.lua")
+    -- Writes components/enemies/bat_generated.lua, creating components/enemies/
+    test.click(batBoard.x + batCopy.x + batCopy.width / 2, batBoard.y + batCopy.y + batCopy.height / 2)
+    check(waitUntil(function()
+      return test.fileDialog() ~= nil
+    end, 8), "nested Copy as Lua script asks again")
+    test.fileDialog({ batTarget })
+    check(waitUntil(function()
+      return read("components/enemies/bat_generated.lua"):find("Do not rename it to enemies/bat.lua", 1, true) ~= nil
+    end, 6), "nested Copy as Lua script creates subfolder and writes generated script:\n" .. read("components/enemies/bat_generated.lua"))
+    os.remove("components/enemies/bat_generated.lua")
+    -- Convert to script writes components/enemies/bat.lua and removes ira-scripts/enemies/bat.lua
+    local batConvert = assert(batRects().convertLua, "nested ira-script has Convert to script")
+    test.click(batBoard.x + batConvert.x + batConvert.width / 2, batBoard.y + batConvert.y + batConvert.height / 2)
+    check(waitUntil(function()
+      return test.dialog() ~= nil
+    end, 4), "nested Convert to script asks first")
+    check(test.dialog().message:find("components/enemies/bat.lua", 1, true) ~= nil,
+      "nested Convert to script names subfolder path: " .. tostring(test.dialog().message))
+    test.key("Return")
+    check(waitUntil(function()
+      return read("components/enemies/bat.lua"):find("Converted from the ira-script ira-scripts/enemies/bat.lua", 1, true) ~= nil
+        and read("ira-scripts/enemies/bat.lua") == ""
+    end, 8), "nested Convert to script writes components/enemies/bat.lua and trashes the graph")
+    test.call("ecs.layout.close")
+    help.remove(test, "components/enemies")
+    help.remove(test, "ira-scripts/enemies")
+    test.call("onlr.openGraph", "ira-scripts/door.lua")
+    test.wait(0.3)
+  end
+
   -- Convert to script asks, then writes components/door.lua and moves the graph to the trash; the panel shows no graph then
   local convert = rects().convertLua
   check(convert, "an ira-script's panel has Convert to script")

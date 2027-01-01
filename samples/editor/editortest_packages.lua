@@ -353,6 +353,46 @@ return {
       check(waitUntil(test, function()
         return not state().checkingUpdates and state().status:find("^Found 1 package update%.") ~= nil
       end, 10), "after updating coolpkg and tarpkg, only pagepkg remains older: " .. tostring(state().status))
+
+      -- If the user packages folder still holds an older 0.1.0 copy of coolpkg while the project holds 0.2.0,
+      -- Packages must NOT mark it changed or offer a local downgrade, and still surfaces newer remote updates (0.3.0).
+      local toolDir = assert(tostring(test.setting("onlr.windowsRuntime")):gsub("\\", "/"):match("^(.*)/data/runtimes/"), "tool folder")
+      local userCool = toolDir .. "/packages/coolpkg/"
+      help.makeFolder(test, userCool)
+      help.write(userCool .. "manifest.lua", ([[
+return {
+  format = 1,
+  name = "coolpkg",
+  description = "User test package",
+  version = "0.1.0",
+  license = "0BSD",
+  source = %q,
+}
+]]):format(base .. "coolpkg/manifest.lua"))
+      help.write(userCool .. "init.lua", 'return { version = "0.1.0" }\n')
+      -- Trigger a packages rescan via a disk change on coolpkg
+      help.write("packages/coolpkg/init.lua", 'return { version = "0.2.0", note = "remote" }\n')
+      test.wait(0.4)
+      check(state().rects.Updatecoolpkg == nil, "project package newer than user packages folder does not offer local downgrade")
+      test.screenshot("packages-newer.png")
+      -- Advance remote coolpkg to 0.3.0 and verify Check updates still surfaces Updatecoolpkg
+      help.write(server .. "coolpkg/manifest.lua", ([[
+return {
+  format = 1,
+  name = "coolpkg",
+  description = "User test package",
+  version = "0.3.0",
+  license = "0BSD",
+  archive = "coolpkg-0.2.0.zip",
+  sha256 = %q,
+}
+]]):format(zipSha))
+      click("checkUpdates")
+      check(waitUntil(test, function()
+        local r = state().remoteUpdates.coolpkg
+        return not state().checkingUpdates and r and r.version == "0.3.0" and state().rects.Updatecoolpkg ~= nil
+      end, 10), "newer-than-local project package still surfaces newer remote update 0.3.0")
+      help.remove(test, userCool)
     end
 
     local ok, err = pcall(runRemoteTests)

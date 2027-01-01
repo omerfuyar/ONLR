@@ -685,6 +685,54 @@ local function newProjectTest(test, save, waitUntil)
     return test.call("onlr.folder") == made and read(onlrInitPath) == onlrInit
   end, 8), "Update restores packages/onlr/")
 
+  -- Discarding recovered unsaved changes on external disk change removes the orphaned .onlr/recovery/ copy (DESIGN 13.6)
+  do
+    test.call("onlr.newProject")
+    check(waitUntil(function()
+      local s = shown("onlr.start")
+      local p = s and test.panel(s)
+      return test.call("onlr.folder") == "" and p and p.test and p.test.rects and p.test.rects.recent1 ~= nil
+    end), "project closes before writing recovery copy")
+    local madeStart = made .. "nodes/start.lua"
+    local origStart = read(madeStart)
+    local recPath = made .. ".onlr/recovery/nodes/start.lua"
+    help.makeFolder(test, made .. ".onlr/recovery/nodes")
+    help.write(recPath, (origStart:gsub('name = "Start"', 'name = "Recovered"', 1)))
+    local sid = shown("onlr.start")
+    local sp = test.rect(sid)
+    local r1 = test.panel(sid).test.rects.recent1
+    for _ = 1, 15 do
+      if r1 and r1.y + r1.height <= sp.height then
+        break
+      end
+      test.wheel(sp.x + sp.width / 2, sp.y + sp.height / 2, -5)
+      test.wait(0.05)
+      r1 = test.panel(sid).test.rects.recent1
+    end
+    test.click(sp.x + r1.x + r1.width / 2, sp.y + r1.y + r1.height / 2)
+    check(waitUntil(function()
+      return test.dialog() ~= nil and test.dialog().title == "Missing packages"
+    end, 6), "Missing packages dialog appears first")
+    test.key("Return")
+    check(waitUntil(function()
+      return test.dialog() ~= nil and test.dialog().title == "Restore changes that were not saved"
+    end, 6), "opening a project with .onlr/recovery/ asks to restore")
+    test.key("Return")
+    check(waitUntil(function()
+      return test.dialog() == nil
+    end, 6), "Restore dialog closes")
+    check(help.exists(recPath), "restored dirty file keeps its recovery copy until saved or discarded")
+    help.write(madeStart, (origStart:gsub('name = "Start"', 'name = "External"', 1)))
+    check(waitUntil(function()
+      return test.dialog() ~= nil and test.dialog().title == "nodes/start.lua changed on disk"
+    end, 6), "external edit on recovered dirty file prompts")
+    test.key("Right")
+    test.key("Return")
+    check(waitUntil(function()
+      return test.dialog() == nil and not help.exists(recPath)
+    end, 6), "choosing Read the file deletes the orphaned .onlr/recovery/ copy")
+  end
+
   test.call("onlr.open", here)
   test.wait(0.5)
   help.remove(test, made)
