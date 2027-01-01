@@ -100,9 +100,45 @@ check.run(function()
   far:cancel()
   far:cancel()
   check.equal(far:isReady(), false, "a cancelled load is not ready")
-  onlr.tree.loadRoot("nodes/next.lua")
-  check.frames(1)
-  check.equal(countLoaded(), 0, "its files go when the root changes")
+  check.equal(countLoaded(), 0, "cancel immediately drops newly loaded unheld assets without waiting for loadRoot")
+  -- Cancelling keeps assets already loaded by the current root, and transfers ownership across overlapping loadAhead jobs.
+  check.equal(data.isLoaded("image:images/one.png"), true, "current root image stays loaded after cancel")
+  local overlapFar = onlr.tree.loadAhead("nodes/far.lua")
+  waitFor(overlapFar)
+  local overlapSpark = onlr.tree.loadAhead("nodes/spark.lua")
+  waitFor(overlapSpark)
+  overlapFar:cancel()
+  check.equal(data.isLoaded("image:images/two.png"), false, "asset exclusive to cancelled job drops immediately")
+  check.equal(data.isLoaded("image:images/three.png"), true, "shared asset stays loaded while second loadAhead holds it")
+  overlapSpark:cancel()
+  check.equal(data.isLoaded("image:images/three.png"), false, "shared asset drops immediately once second loadAhead also cancels")
+  -- Discarded prebuilt nodes release their cloned love.audio.Source instances explicitly instead of waiting for GC.
+  local clonedSources = {}
+  local realNewSource = audio.newSource --[[@as fun(...): love.Source]]
+  audio.newSource = function(...)
+    local src = realNewSource(...)
+    local mt = getmetatable(src)
+    if not mt._cloneWrapped then
+      mt._cloneWrapped = true
+      local realClone = mt.__index.clone
+      mt.__index.clone = function(self, ...)
+        local c = realClone(self, ...)
+        clonedSources[#clonedSources + 1] = c
+        return c
+      end
+    end
+    return src
+  end
+  local soundJob = onlr.tree.loadAhead("nodes/far.lua")
+  waitFor(soundJob)
+  audio.newSource = realNewSource
+  check.ok(#clonedSources >= 2, "loadAhead prebuilt detached nodes cloned sound Sources: " .. #clonedSources)
+  soundJob:cancel()
+  for i, c in ipairs(clonedSources) do
+    local okType = pcall(c.getType, c)
+    check.equal(okType, false, "cloned Source " .. i .. " was explicitly released when prebuilt nodes were discarded")
+  end
+  check.equal(countLoaded(), 0, "soundJob cancel dropped all newly loaded keys immediately")
   far = onlr.tree.loadAhead("nodes/far.lua")
   onlr.tree.loadRoot("nodes/far.lua")
   check.frames(1)
@@ -249,17 +285,13 @@ check.run(function()
   local midCancel = onlr.tree.loadAhead("nodes/many.lua")
   check.frames(2)
   midCancel:cancel()
-  onlr.tree.loadRoot("nodes/next.lua")
-  check.frames(1)
   check.equal({ recordCount(), data.isLoaded("image:images/two.png") }, { baseRecords, false },
-    "cancelling mid-build leaks no records or asset holds")
+    "cancelling mid-build drops records and newly loaded image immediately")
   local readyCancel = onlr.tree.loadAhead("nodes/many.lua")
   waitFor(readyCancel)
   readyCancel:cancel()
-  onlr.tree.loadRoot("nodes/next.lua")
-  check.frames(1)
   check.equal({ recordCount(), data.isLoaded("image:images/two.png") }, { baseRecords, false },
-    "cancelling after ready leaks no records or asset holds")
+    "cancelling after ready drops records and newly loaded image immediately")
 
   -- Calling loadRoot before isReady finishes the in-progress incremental build instead of starting over.
   local early = onlr.tree.loadAhead("nodes/many.lua")
