@@ -423,12 +423,36 @@ function build.count(path)
   return countFile(path)
 end
 
--- Releases any asset holds and engine component records on detached nodes that were built ahead and discarded.
+-- Releases cloned love.audio.Source instances owned by discarded detached components.
+local function releaseClonedSounds(decl, value)
+  if value == nil then
+    return
+  end
+  local kind = decl.kind
+  if kind == "sound" then
+    if type(value) == "userdata" and value.release then
+      pcall(value.release, value)
+    end
+  elseif kind == "list" and type(value) == "table" then
+    for i = 1, #value do
+      releaseClonedSounds(decl.item, value[i])
+    end
+  elseif kind == "group" and type(value) == "table" then
+    for field, fieldDecl in pairs(decl.fields) do
+      releaseClonedSounds(fieldDecl, value[field])
+    end
+  end
+end
+
+-- Releases any cloned sounds, asset holds, and engine component records on detached nodes that were built ahead and discarded.
 local function discardNodes(list, dataModule)
   for i = 1, #list do
     local records = list[i]._records
     for j = 1, #records do
       local r = records[j]
+      for _, prop in ipairs(r.type.properties) do
+        releaseClonedSounds(prop.decl, rawget(r.component, prop.name))
+      end
       for k = 1, #r.holds do
         dataModule.release(r.holds[k])
       end

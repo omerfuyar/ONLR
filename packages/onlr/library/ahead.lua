@@ -22,6 +22,8 @@ local NODE_WEIGHT = 500
 ---@class onlr.AheadJob
 ---@field path string the node file
 ---@field keys string[] what it holds
+---@field heldKeys table<string, true> keys held by this job
+---@field fresh table<string, true> keys newly loaded by this job, dropped on cancel if nothing else holds them
 ---@field files onlr.AheadFile[]
 ---@field decoding integer how many files the thread has yet to give
 ---@field main onlr.AheadFile[] the files that only the main thread loads, after the decoded ones, since a tileset needs its image
@@ -73,10 +75,16 @@ local function drainStopped()
 end
 
 local function hold(job, kind, path, option, decoded)
+  local expectedKey = data.key(kind, path, option)
+  local existed = data.isLoaded(expectedKey)
   local ok, value, key = pcall(data.load, kind, path, option, decoded)
   if ok then
     data.hold(key)
     job.keys[#job.keys + 1] = key
+    job.heldKeys[key] = true
+    if not existed then
+      job.fresh[key] = true
+    end
     return value
   end
   -- a file that does not load is an error where it is used, as without loading ahead
@@ -103,11 +111,16 @@ function ahead.start(path)
   end
   ---@type onlr.AheadJob
   local job = {
-    path = path, keys = {}, files = {}, decoding = 0, main = {}, nextMain = 1,
+    path = path, keys = {}, heldKeys = {}, fresh = {}, files = {}, decoding = 0, main = {}, nextMain = 1,
     nodeCount = 1, nodesTotal = NODE_WEIGHT, filesDone = 0, nodesDone = 0, total = 0, done = 0,
   }
   -- the node files are read now, so one that is not there is an error of the call
+  local rootKey = data.key("node", path)
+  local rootExisted = data.isLoaded(rootKey)
   data.load("node", path)
+  if not rootExisted then
+    job.fresh[rootKey] = true
+  end
   local build = require("onlr.library.build")
   local seen, toDecode = {}, {}
   local function visit(kind, file, option)
@@ -281,6 +294,19 @@ function ahead.stop(job)
   end
   for _, key in ipairs(job.keys) do
     data.release(key)
+  end
+  if job.cancelled then
+    for key in pairs(job.fresh) do
+      if not data.drop(key) then
+        -- Transfer ownership if another active loadAhead job still holds this freshly loaded key.
+        for _, other in ipairs(jobs) do
+          if other ~= job and other.heldKeys[key] then
+            other.fresh[key] = true
+            break
+          end
+        end
+      end
+    end
   end
   for i, one in ipairs(jobs) do
     if one == job then
