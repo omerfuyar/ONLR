@@ -8,10 +8,7 @@ What is not decided yet, and work that is waiting. When an item is settled, writ
 - **Platforms:** Linux, Windows and Android stay active; macOS and iOS wait until a Mac is at hand; Web waits for the future.
 - **Versions:** do not plan around backward compatibility or a 1.0 milestone — replace a weaker design whenever a better one is found.
 
-Chosen by the owner on 2026-12-31, to be built in this order, each planned with the owner first:
-1. **UI workspace** (DESIGN 13.16): built, apart from the lines that show in every node view while a node is dragged, when an edge or the middle of it is in line with a neighbour's or with the screen's, and the node snaps to them.
-
-After them: open package limits, editor polish and later platforms (sections below).
+What the owner chose on 2026-12-31 is built. What comes next is the owner's choice: open package limits, editor polish and later platforms (sections below).
 
 ## Engine
 
@@ -118,6 +115,7 @@ Recommendations from reviews of what was merged since 2026-12-27, `af8af70` to `
 
 **Runner and link**
 
+- **P2 · A project without `main.lua` leaves the node view empty for good, without a word.** `plugins/onlr/runners.lua`, `start`: LÖVE runs without it, so it shows its own "no game" screen and never connects, and `previewTimeout` counts only from the first draw. The same goes for a `main.lua` that does not start the engine. Say in the node view and the console that `main.lua` is missing, with a click that writes it, and that the preview does not connect after some seconds. Size: S.
 - **P3 · A change of any image or of the manifest builds every open view again.** `plugins/onlr/runner/preview.lua`, `handlers.file` and `handlers.reload`. A top node of 3000 nodes made no difference that could be measured, so do it only when a project shows it. Size: S.
 
 **Documents**

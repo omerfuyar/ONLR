@@ -211,14 +211,17 @@ function Settings:view()
 
   -- The editor's own settings of the project, kept in .onlr/editor.lua, not in the manifest: snapping and its steps (DESIGN 13.2,
   -- 13.3). Each resets to the editor's default, as the manifest's fields do.
-  local snap = project.setting("snap") == true
+  local function toggle(setting, title, tooltip, default)
+    local on = project.setting(setting) == true
+    return row("editor." .. setting, title, tooltip, ui.toggle(on, { id = "editor." .. setting, onChange = function(new)
+      project.setSetting(setting, new)
+    end }), on ~= default, function()
+      project.setSetting(setting, default)
+    end)
+  end
   local editor = {
-    row("editor.snap", "Snap", "Snap transforms in Node view (hold Ctrl to toggle while dragging)",
-      ui.toggle(snap, { id = "editor.snap", onChange = function(on)
-        project.setSetting("snap", on)
-      end }), snap, function()
-        project.setSetting("snap", false)
-      end),
+    toggle("snap", "Snap", "Snap transforms in Node view (hold Ctrl to toggle while dragging)", false),
+    toggle("lines", "Line up", "While you drag a node, its edges and middle line up with those of other nodes and of the screen", true),
   }
   for _, each in ipairs(EDITOR) do
     local value = project.setting(each.setting) or each.default

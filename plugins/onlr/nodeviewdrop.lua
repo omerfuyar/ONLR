@@ -9,6 +9,7 @@ local console = require("console")
 local edits = require("projectedits")
 local parts = require("parts")
 local anchors = require("anchors")
+local lineup = require("lineup")
 local screens = require("screens")
 local tools = require("nodeviewtools")
 
@@ -23,6 +24,7 @@ local viewdrop = {}
 ---@field holder table? what the view has of it, when it arranges what is under it
 ---@field line number[]? where they go in it, a line in its space: x1, y1, x2, y2
 ---@field box number[]? the rectangle in its space that a part takes, which the view draws while the project lacks its package: x, y, width, height
+---@field lines number[][]? the lines of what a part is in line with there, in the world
 
 -- The room between a line that marks a place at the end of a row and the node beside it, in the row's space.
 local BESIDE = 4
@@ -137,13 +139,22 @@ local function areaUnder(self, first)
   return { math.min(x1, x2), math.min(y1, y2), math.abs(x2 - x1), math.abs(y2 - y1) }
 end
 
--- Gives a part that lands on the screen its place, its middle at the pointer.
+-- Gives a part that lands on the screen its place: its middle at the pointer, or where it is in line with what is near, as a dragged node is.
 ---@param self onlr.editor.View
 ---@param landing onlr.editor.Landing
 ---@param entry table
 ---@return number[] area what its position counts from
 local function placePart(self, landing, entry)
   local area = areaUnder(self, landing.parent)
+  local parent, box = self.byPath[landing.parent.path], parts.boxOf(entry)
+  local of = not tools.snapping() and lineup.start(self, {})
+  if of then
+    local place = parent and parent.place or tools.IDENTITY
+    local l, t, r, b = lineup.around({ place = place, rect = { landing.x - box[3] / 2, landing.y - box[4] / 2, box[3], box[4] } })
+    local x, y = lineup.pull(self, of, l, t, r, b)
+    x, y = tools.worldToNode({ place[1], place[2], place[3], place[4], 0, 0 }, x, y)
+    landing.x, landing.y = landing.x + x, landing.y + y
+  end
   parts.placeAt(entry, area, landing.x, landing.y, function(value, axis)
     return tools.snap(value, false, axis)
   end)
@@ -164,7 +175,10 @@ local function ghostPart(self, landing, part)
   end
   local area = placePart(self, landing, entry)
   entry.format = nil
-  return entry, anchors.take(entry, area, parts.boxOf(entry))
+  local box, parent = anchors.take(entry, area, parts.boxOf(entry)), self.byPath[landing.parent.path]
+  local of = lineup.start(self, {})
+  landing.lines = of and lineup.lines(self, of, lineup.around({ place = parent and parent.place or tools.IDENTITY, rect = box })) or nil
+  return entry, box
 end
 
 -- Shows, while something is dragged over the view, what its drop makes, and where (DESIGN 13.3): each image a sprite, each node file an instance,

@@ -26,6 +26,8 @@ return {
     end
 
     help.ready(test)
+    -- a drag goes where the pointer does, and not onto a line with another node, which editortest_lines.lua tests
+    test.call("onlr.setSetting", "lines", false)
     help.waitTypes(test, { "thing", "onlr.shape" })
     test.call("onlr.pivotOwn")
 

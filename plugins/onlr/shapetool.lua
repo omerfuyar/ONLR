@@ -9,6 +9,7 @@ local runners = require("runners")
 local changes = require("runningchanges")
 local tools = require("nodeviewtools")
 local anchors = require("anchors")
+local lineup = require("lineup")
 
 -- the engine's types that have a size, with the properties that the tool drags, which the preview reads too
 local SIZES = assert(loadfile(require("ecs").plugin.folder .. "runner/sizes.lua"))()
@@ -380,6 +381,28 @@ function shapetool.start(self, handle)
   -- a drag that sets a component's values alone leaves the node's place to the running game, which may move it meanwhile
   local decls = handle.sized and handle.sized.decls or {}
   d.follows = handle.name ~= nil or decls.origin ~= nil or decls.x ~= nil
+  -- the dragged edges go onto lines (DESIGN 13.3), but those of a node that is turned, which are along none
+  local p, edges = d.place, handle.edges
+  if edges and math.abs(p[2]) + math.abs(p[3]) < 1e-6 * (math.abs(p[1]) + math.abs(p[4])) then
+    local paths = {}
+    for path in pairs(movedBy) do
+      paths[#paths + 1] = path
+    end
+    local of = lineup.start(self, paths)
+    if of then
+      -- a node that is scaled by less than 0 has its left edge at the right
+      of.x = edges.x and ((edges.x == "l") == (p[1] > 0) and "l" or "r") or nil
+      of.y = edges.y and ((edges.y == "t") == (p[4] > 0) and "t" or "b") or nil
+      -- the others in its row make room for a node as it grows, so they are no place to go to
+      for _, path in ipairs(paths) do
+        local arranger = tools.arrangerOf(self, path)
+        for _, other in ipairs(arranger and arranger.children or {}) do
+          of.moving[other.path] = of.moving[other.path] or not anchors.sidesOf(other)
+        end
+      end
+    end
+    d.lineUp = of
+  end
   self.drag = d.nodes[1] and d or nil
 end
 
@@ -419,6 +442,7 @@ local function sizeNode(d, x, y, ctrl, shift)
     end or scales(size)
   end
   local l, t, w, tall = movedRect(rect, h.edges, x, y, ctrl, shift, fit("width", rect[3]), fit("height", rect[4]))
+  d.rect = { l, t, w, tall }
   if h.edges.x and decls.width then
     values.width = w
   elseif h.edges.x and rect[3] > 0 then
@@ -450,7 +474,7 @@ end
 local function sizeBox(d, x, y, ctrl, shift)
   local rect = d.handle.rect
   local l, t, w, h = movedRect(rect, d.handle.edges, x, y, ctrl, shift, scales(rect[3]), scales(rect[4]))
-  d.box = { l, t, w, h }
+  d.box, d.rect = { l, t, w, h }, { l, t, w, h }
   local kx, ky = rect[3] > 0 and w / rect[3] or 1, rect[4] > 0 and h / rect[4] or 1
   for _, n in ipairs(d.nodes) do
     local fromX, fromY = n.place[5], n.place[6]
@@ -495,13 +519,26 @@ end
 function shapetool.move(self, sx, sy, ctrl, shift)
   local d = self.drag --[[@as table]]
   local now = self.live and d.follows and self.byPath[d.nodes[1].path]
-  local x, y = tools.worldToNode(now and now.place or d.place, self:toWorld(sx, sy))
+  local place, wx, wy = now and now.place or d.place, self:toWorld(sx, sy)
+  -- with Shift on a corner, both sides grow by one amount, so neither edge goes where it is pulled
+  local of = not (shift and d.handle.edges and d.handle.edges.x and d.handle.edges.y) and d.lineUp or nil
+  local overX, overY = 0, 0
+  if of and not tools.snapping(ctrl) then
+    overX, overY = lineup.pull(self, of, wx, wy, wx, wy)
+  end
+  local x, y = tools.worldToNode(place, wx + overX, wy + overY)
+  x, y = overX ~= 0 and tools.round(x) or x, overY ~= 0 and tools.round(y) or y
   if d.box then
     sizeBox(d, x, y, ctrl, shift)
   elseif d.handle.edges then
     sizeNode(d, x, y, ctrl, shift)
   else
     movePoint(d, x, y, ctrl, self.live)
+  end
+  d.lines = nil
+  if of then
+    local l, t, r, b = lineup.around({ place = place, rect = d.rect })
+    d.lines = lineup.lines(self, of, l, t, r, b)
   end
   for _, n in ipairs(d.nodes) do
     local change = d.changes[n.path]

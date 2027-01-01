@@ -100,7 +100,7 @@ Open **Panel › onlr › Project › Project settings** to edit `manifest.lua` 
 - **Graphics:** **Default filter** (`nearest` or `linear`).
 - **Logic:** **Fixed rate** (`fixedUpdate` steps per second, default `50`).
 - **Layers**, **Collisions** and **Shadows:** Which things touch each other, and which cast a shadow in which light. They show once your project has the `physics`, `bump` or `shadows` package (section 7).
-- **Editor:** Per-project editor settings stored in `.onlr/editor.lua` (not exported): **Snap**, **Grid**, **X multiplier**, **Y multiplier**, **Rotate step**, and **Scale step** (section 2.1).
+- **Editor:** Per-project editor settings stored in `.onlr/editor.lua` (not exported): **Snap**, **Line up**, **Grid**, **X multiplier**, **Y multiplier**, **Rotate step**, and **Scale step** (section 2.1).
 - **AI agents:** **Set up for AI agents** makes the project ready for an agent such as Claude Code (section 2.4).
 
 ## 2. The editor
@@ -170,6 +170,7 @@ The **Transform** toolbar controls mouse actions in **Node view**:
 - **Changed your mind?** Press `Escape` while you still drag, and the nodes go back to where they were.
 - **Pivot:** Choose **Own place** (node origin), **Own middle** (image/bounds center, default), or **Selection** (center of all selected nodes).
 - **Snap:** Click the magnet icon (or hold `Ctrl` while dragging) to toggle snapping using the adjacent step field (`px` for Move/Shape, degrees for Rotate, multiplier for Scale). Non-square grids can set **Y multiplier** (e.g. `0.5`) under **Project settings › Editor**.
+- **Lines:** While you move a node or drag its edge, it goes onto a line with the edges and the middle of the nodes near it and of the screen, and a thin blue line shows with what. Zoom in to place it more finely, or turn **Line up** off under **Project settings › Editor**.
 - **Navigation:** Mouse wheel zooms, and `Shift` + wheel moves sideways; middle-drag (or `Alt`-drag) pans; `F` frames selected nodes (or double-click/`Enter` in **Node hierarchy**).
 - **Selection, hide & lock:** Click to select, click again at the same place to select the node under it, `Shift+Click` to add, drag empty space for marquee box. `H` hides and `L` locks nodes in Node view (or toggle the eye/lock icons in **Node hierarchy**). Hidden/locked nodes still render in the running game.
 - **Nodes with nothing to see:** A sound, a timer or an empty node, such as the place where enemies start, shows a small icon of what it is. Click it to select the node, and drag it to move the node; its name shows under the pointer. Where several lie at one place, click again to select the next.
@@ -805,6 +806,7 @@ Menus, and what shows over your game such as a score, are nodes like all others.
 **Parts.** Click a part in **Parts**, such as **Button**, to add it under the chosen node, or drag it to its place on the screen. Each part is a node of your own, which you change as you like: an update of a package does not touch it. The first part adds the `suit` package to your project.
 
 - Where you drop a part says the side that it keeps to: a button that you drop near the top right corner stays there on every screen.
+- A thin blue line shows when the part is in line with another or with the middle of the screen (section 2.1).
 - **Row**, **Column** and **Panel** line up what is in them. Choose one and click the parts that you want in it, or drag them in: a line shows where each goes. Drag nodes in **Node hierarchy** to change their order.
 - **Add part** is also in the menu of a right click in **Node hierarchy** and **Node view**, in every workspace.
 

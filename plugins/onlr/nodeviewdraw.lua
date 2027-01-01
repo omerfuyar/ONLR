@@ -227,6 +227,17 @@ local function drawLanding(self, surface)
   end
 end
 
+-- The thin lines of what a drag is in line with (DESIGN 13.3), which keep one pixel at any zoom.
+---@param self onlr.editor.View
+---@param lines number[][]? in the world: x1, y1, x2, y2
+local function drawLines(self, surface, lines)
+  for _, line in ipairs(lines or {}) do
+    local ax, ay = self:toScreen(line[1], line[2])
+    local bx, by = self:toScreen(line[3], line[4])
+    gpu.fill(surface, ax, ay, math.max(1, bx - ax), math.max(1, by - ay), "info")
+  end
+end
+
 -- A sentence about what the view does now, at its bottom left: the lines that do not fit go up.
 local function drawNote(surface, sentence, w, h)
   local size = fields.textSizes()
@@ -614,6 +625,7 @@ function viewdraw.draw(self, surface, picking)
   end
   drawTiles(self, surface)
   drawLanding(self, surface)
+  drawLines(self, surface, d and d.lines or self.landing and self.landing.lines)
   viewicons.drawNames(self, surface, w, h)
   drawPicture(self, surface)
 

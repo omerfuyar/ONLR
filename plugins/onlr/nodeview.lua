@@ -757,15 +757,17 @@ function View:saveState()
 end
 
 -- what a test reads of the view, which no session keeps: why it cannot show its file, whether the preview drew it, a drop from another
--- application that hovers, where what is dragged over it goes, the Shape tool's handles, the icons with the names under the pointer, and where
+-- application that hovers, where what is dragged over it goes, what a drag is in line with, the Shape tool's handles, the icons with the names under the pointer, and where
 -- the picture of the game's screen is (OpenECS DESIGN 4.1)
 function View:testState()
   local state = self:saveState()
   state.icons, state.names = viewicons.testState(self)
   state.handles = project.tool() == "shape" and shapetool.places(self) or nil
   state.error, state.drawn, state.externalDrop = self.error, self.frame ~= nil, self.externalDrop or nil
+  state.gliding = self.glide ~= nil or nil
   local landing = self.landing
   state.landing = landing and { parent = landing.parent.path, index = landing.index, holds = landing.holder ~= nil, line = landing.line, box = landing.box } or nil
+  state.lines = self.drag and self.drag.lines or landing and landing.lines or nil
   local x, y, width, height = viewdraw.pictureRect(self)
   state.camera = x and { x = x, y = y, width = width, height = height } or nil
   return state
@@ -1275,6 +1277,9 @@ functions = {
   end },
   toolShape = { sig = "void()", doc = "Shape tool, which drags a shape's corners and edges, and a property's points", fn = function()
     project.setTool("shape")
+  end },
+  toggleLines = { sig = "void()", doc = "Turn lining nodes up with others while you drag them on or off", fn = function()
+    project.setSetting("lines", project.setting("lines") ~= true)
   end },
   pivotOwn = { sig = "void()", doc = "Rotate and scale each node around its own origin", fn = function()
     project.setSetting("pivot", "own")

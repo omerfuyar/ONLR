@@ -7,6 +7,8 @@ local tile = require("tile")
 local changes = require("runningchanges")
 local viewicons = require("nodeviewicons")
 local anchors = require("anchors")
+local edits = require("projectedits")
+local lineup = require("lineup")
 
 local tools = {}
 
@@ -55,6 +57,13 @@ local function onStep(value, step)
     return value < 0 and -step or step
   end
   return snapped
+end
+
+---A place without the digits that a sum of fractions adds.
+---@param value number
+---@return number
+function tools.round(value)
+  return math.floor(value * 1000 + 0.5) / 1000
 end
 
 function tools.nodeToWorld(node, x, y)
@@ -113,20 +122,11 @@ end
 ---@return number? left, number? top, number? right, number? bottom
 function tools.selectionRect(self)
   local x1, y1, x2, y2
-  local function add(x, y)
-    x1, y1 = math.min(x1 or x, x), math.min(y1 or y, y)
-    x2, y2 = math.max(x2 or x, x), math.max(y2 or y, y)
-  end
   for _, path in ipairs(self.chosen) do
     local node = tools.placedOf(self, path)
-    if node and node.rect then
-      local r = node.rect
-      add(tools.nodeToWorld(node, r[1], r[2]))
-      add(tools.nodeToWorld(node, r[1] + r[3], r[2]))
-      add(tools.nodeToWorld(node, r[1], r[2] + r[4]))
-      add(tools.nodeToWorld(node, r[1] + r[3], r[2] + r[4]))
-    elseif node then
-      add(node.place[5], node.place[6])
+    if node then
+      local l, t, r, b = lineup.around(node)
+      x1, y1, x2, y2 = math.min(x1 or l, l), math.min(y1 or t, t), math.max(x2 or r, r), math.max(y2 or b, b)
     end
   end
   return x1, y1, x2, y2
@@ -286,6 +286,37 @@ function tools.above(self, placed)
   return placed.parent and self.byPath[placed.parent]
 end
 
+---The node that puts a node of the view's file where it stands, as a row does, so that a drag does not say where it goes (DESIGN 6.5); nil for
+---any other, and in the running game, which does not tell.
+---@param self onlr.editor.View
+---@param path string
+---@return onlr.editor.Node?
+function tools.arrangerOf(self, path)
+  local node = not self.live and project.tree(self.file).index[path] or nil
+  return node and node.parent and edits.holds(node.parent) and not anchors.sidesOf(node) and node.parent or nil
+end
+
+-- What a move of the chosen nodes lines up (DESIGN 13.3): nothing for one that is arranged, and not along a side that an anchor stretches,
+-- whose drag changes the margin.
+---@param self onlr.editor.View
+---@return onlr.editor.LineUp?
+local function lineUpOf(self, nodes)
+  local paths = {}
+  for i, n in ipairs(nodes) do
+    if tools.arrangerOf(self, n.path) then
+      return nil
+    end
+    paths[i] = n.path
+  end
+  local of = lineup.start(self, paths)
+  for _, n in ipairs(of and nodes or {}) do
+    ---@cast of -?
+    of.x = (not n.sides or n.sides[1] ~= "stretch") and of.x or nil
+    of.y = (not n.sides or n.sides[2] ~= "stretch") and of.y or nil
+  end
+  return of
+end
+
 ---@param self onlr.editor.View
 ---@param axis "x"|"y"|"both"|nil the handle that is dragged; nil for a node
 function tools.startToolDrag(self, sx, sy, axis)
@@ -342,6 +373,26 @@ function tools.startToolDrag(self, sx, sy, axis)
     kind = "tool", tool = project.tool() == "shape" and "move" or project.tool(), nodes = nodes, startX = wx, startY = wy, centerX = centerX, centerY = centerY, fields = {},
     axes = { x = { ux, uy }, y = { vx, vy } }, lead = leading, axis = axis,
   }
+  local of = self.drag.tool == "move" and lineUpOf(self, nodes) or nil
+  self.drag.lineUp, self.drag.freeX, self.drag.freeY = of, of and of.x, of and of.y
+end
+
+-- The lines of what the moved nodes are in line with where their fields put them (DESIGN 13.3); none when the grid moved them apart.
+---@param self onlr.editor.View
+---@param d table the drag
+---@return number[][]?
+local function linesOf(self, d)
+  local x, y
+  for _, n in ipairs(d.nodes) do
+    local p, dx, dy = n.parentPlace, d.fields[n.path].posX - n.posX, d.fields[n.path].posY - n.posY
+    local wx, wy = p[1] * dx + p[3] * dy, p[2] * dx + p[4] * dy
+    if x and (math.abs(wx - x) > 0.01 or math.abs(wy - y) > 0.01) then
+      return nil
+    end
+    x, y = x or wx, y or wy
+  end
+  local box = d.lineUp.box
+  return lineup.lines(self, d.lineUp, box[1] + x, box[2] + y, box[3] + x, box[4] + y)
 end
 
 ---@param self onlr.editor.View
@@ -383,6 +434,18 @@ function tools.toolDrag(self, sx, sy, ctrl, shift)
       end
     end
   end
+  -- how far a move goes in the world: with the pointer, and onto what is near in line while it does not snap to the grid (DESIGN 13.3)
+  local overX, overY = axis ~= "y" and wx - d.startX or 0, axis ~= "x" and wy - d.startY or 0
+  local of, pulled = d.lineUp, false
+  if of then
+    -- Shift can keep the move to one axis, and let it go again, while it goes on
+    of.x, of.y = axis ~= "y" and d.freeX or nil, axis ~= "x" and d.freeY or nil
+  end
+  if of and not tools.snapping(ctrl) then
+    local box = of.box
+    local x, y = lineup.pull(self, of, box[1] + overX, box[2] + overY, box[3] + overX, box[4] + overY)
+    overX, overY, pulled = overX + x, overY + y, x ~= 0 or y ~= 0
+  end
   for _, n in ipairs(d.nodes) do
     local fields = {}
     local p = n.parentPlace
@@ -391,7 +454,7 @@ function tools.toolDrag(self, sx, sy, ctrl, shift)
     local offX, offY = n.originX - n.pivotX, n.originY - n.pivotY
     local toX, toY
     if d.tool == "move" then
-      toX, toY = axis ~= "y" and wx - d.startX or 0, axis ~= "x" and wy - d.startY or 0
+      toX, toY = overX, overY
     elseif d.tool == "turn" then
       local cos, sin = math.cos(angle), math.sin(angle)
       toX, toY = offX * cos - offY * sin - offX, offX * sin + offY * cos - offY
@@ -419,6 +482,9 @@ function tools.toolDrag(self, sx, sy, ctrl, shift)
     end
     if d.tool ~= "move" then
       anchors.hold(n, fields)
+    elseif pulled then
+      fields.posX = fields.posX ~= n.posX and tools.round(fields.posX) or n.posX
+      fields.posY = fields.posY ~= n.posY and tools.round(fields.posY) or n.posY
     end
     d.fields[n.path] = fields
     if self.live then
@@ -427,6 +493,7 @@ function tools.toolDrag(self, sx, sy, ctrl, shift)
       runners.change(self.file, n.path, fields)
     end
   end
+  d.lines = of and linesOf(self, d) or nil
 end
 
 -- Painting tiles (DESIGN 13.10)
