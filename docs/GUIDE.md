@@ -87,7 +87,7 @@ mygame/
 
 Assets (`images/`, sounds, fonts) can go in any folder you organize. Avoid editing `packages/onlr/`, as the editor replaces it when updating the engine.
 
-Switch workspaces from the top-right workspace menu or `Alt+W`, `1`–`7`: **Node** (node editing), **Script** (ira-scripts), **Shader** (ira-shaders), **Tile** (tile painting and palette), **States** (state machines, 4.6), **Animation** (sprite sheets, 4.7), and **UI** (menus, 6.6). Opening a file switches to its matching workspace.
+Switch workspaces from the top-right workspace menu or `Alt+W`, `1`–`8`: **Node** (node editing), **Script** (ira-scripts), **Shader** (ira-shaders), **Tile** (tile painting and palette), **States** (state machines, 4.6), **Animation** (sprite sheets, 4.7), **UI** (menus, 6.6), and **Sound** (6.7). Opening a file switches to its matching workspace.
 
 ### 1.4 Project settings
 
@@ -124,9 +124,10 @@ Panels can be dragged, docked, split, or tabbed together. Top menus (**File**, *
 | **Search**                       | Top right (`Ctrl+K`)       | Search nodes (by name or `#tag`), files, components, graph blocks, functions, and commands, then the words inside your scripts, nodes and graphs (**Panel › onlr › Node › Search** pins it as a panel).                                                                                                                                      |
 | **Frame times**                  | Click "60 fps" in **Game** | How long each of the running game's last frames took, in `update` and in `draw`, and the memory it uses (8).                                                                                                                                                                                                                                 |
 | **States**                       | **States** workspace       | The chosen node's state machine as a diagram, which you build there (4.6).                                                                                                                                                                                                                                                                   |
-| **Sheet**, **Frames**            | **Animation** workspace    | The chosen node's sprite sheet, and the frames and times of its animations (4.7).                                                                                                                                                                                                                                                            |
+| **Sheet**, **Frames**            | **Animation** workspace    | The chosen node's sprite sheet, where you pick the picture that it shows or the frames of its animations, and their times (4.7).                                                                                                                                                                                                             |
 | **Screens**                      | **UI** workspace           | The node file on phones, a tablet and larger windows, in small live pictures (6.2).                                                                                                                                                                                                                                                          |
 | **Parts**                        | **UI** workspace           | Ready buttons, labels, sliders, rows and panels for a menu: click one to add it, or drag it to a place (6.6).                                                                                                                                                                                                                                |
+| **Sounds**, **Wave**, **Mixer**  | **Sound** workspace        | Every sound of your project by its kind, its wave with the part that plays, and a fader for each kind (6.7). |
 
 Tooltips show bound shortcuts dimmed at the end.
 
@@ -597,11 +598,24 @@ A state machine keeps what a thing is doing now, such as a guard that is `idle`,
 - To show an animation for each state, name the animations as the states and turn on **Follow states** (4.7).
 - To see one working, open the **State machines** room of `samples/gallery`.
 
-### 4.7 Animations
+### 4.7 Sprite sheets and animations
 
-A sprite sheet is one image with the frames of a character's movements in a grid. You click the frames of each animation on the sheet, and set how long each one shows.
+A sprite sheet is one image with many pictures: the things of a level, or the frames of a character's movements.
 
-1. Choose the character's node, open the **Animation** workspace (`Alt+W`, `6`) and click **Add animations**. This adds the `anim8` package if your project does not have it, and a sprite to the node. In the **Inspector**, set the sprite's **Image** to your sheet.
+**Show one picture of a sheet:**
+
+1. Choose a node with a sprite whose **Image** is the sheet, and open the **Animation** workspace (`Alt+W`, `6`), or click the button at the end of the sprite's **Quad**.
+2. In **Sheet**, click a picture. The sprite shows only that one.
+3. To add more of them to the level, drag pictures from **Sheet** onto the **Node view**. Each becomes a node of its own, and the chosen node keeps its picture.
+
+- To take another part, drag from an empty place to draw a box. Hold `Shift` to start the box on a picture. Then drag the box's edges.
+- Turn on **Grid** for a sheet whose pictures stand in cells of one size, or that has no empty pixels between them, and set the size of a cell.
+- **Space** keeps a few empty pixels around a picture. **Origin in middle** also sets the sprite's origin, so it turns around its middle.
+- Right-click the sheet and choose **Show whole image** to go back.
+
+**Make animations:** the frames stand in a grid. You click the frames of each animation on the sheet, and set how long each one shows.
+
+1. Choose the character's node, open the **Animation** workspace and click **Add animations** in **Frames**. This adds the `anim8` package if your project does not have it, and a sprite to the node. In the **Inspector**, set the sprite's **Image** to your sheet.
 2. In the **Inspector**, open **Grid** and set **Frame width** and **Frame height**, such as 16 and 16. **Sheet** shows the frames that the grid cuts.
 3. **Add frames:** click the frames on **Sheet** in the order that they show, or drag over several in a row. They go into the animation chosen at the left of **Frames**, after the frame chosen there.
 4. **Set the times:** in **Frames**, a frame is as wide as the time it shows. Drag its right edge, or choose it and type the seconds in **Time**. Choose several with `Shift` or `Ctrl` to change them together, and drag them to put them elsewhere.
@@ -808,7 +822,8 @@ Menus, and what shows over your game such as a score, are nodes like all others.
 
 - Where you drop a part says the side that it keeps to: a button that you drop near the top right corner stays there on every screen.
 - A thin blue line shows when the part is in line with another or with the middle of the screen (section 2.1).
-- **Row**, **Column** and **Panel** line up what is in them. Choose one and click the parts that you want in it, or drag them in: a line shows where each goes. Drag nodes in **Node hierarchy** to change their order.
+- **Row**, **Column** and **Panel** line up what is in them, and are as large as what they hold. Choose one and click the parts that you want in it, or drag them in: a line shows where each goes. Drag nodes in **Node hierarchy** to change their order.
+- **List** is a panel of one size, for a long menu such as a list of levels: what does not fit scrolls.
 - **Add part** is also in the menu of a right click in **Node hierarchy** and **Node view**, in every workspace.
 
 **A side of the screen.** A part keeps to a side by its `onlr.anchor`. Any node can have one: put the node of a score or a picture where you want it, and add `onlr.anchor`. Then choose the side that it keeps to in **Align** and **Valign**: the node stays where it is, and its **Position** counts from that side. A score 10 pixels from the right is 10 pixels from the right on every screen. Under a node with a size, such as a dialog's box, it counts from that box.
@@ -820,7 +835,7 @@ Menus, and what shows over your game such as a score, are nodes like all others.
 **A menu:**
 
 1. Make a node file, such as `nodes/menu.lua`, open it in the **UI** workspace, and click **Panel** in **Parts**.
-2. Click **Button** for each button that your menu needs, and **Checkbox**, **Slider** or **Text field** for its settings. Each goes into the panel, below the last. Set their texts in **Inspector**. To make the panel larger, choose it and drag its edge with the **Shape** tool (`T`).
+2. Click **Button** for each button that your menu needs, and **Checkbox**, **Slider** or **Text field** for its settings. Each goes into the panel, below the last. Set their texts in **Inspector**. The panel grows with each.
 3. Give a button's node a script with `clicked`:
 
    ``` lua
@@ -837,9 +852,49 @@ Menus, and what shows over your game such as a score, are nodes like all others.
 
 4. Add `suit.focus` to the menu's node for players without a mouse. The arrow keys or a gamepad go from button to button, and `Enter`, `Space` or **A** presses the chosen one. Buttons outside a `suit.focus`, such as a pause button beside your running game, take no keys. A script on the menu's node can play a sound in `focused(node)`, which is called when another button is chosen.
 
+**The size of a panel.** It is set in the panel's `suit.layout`:
+
+- **Fit** makes the panel as large as what it holds, with **Padding** around it. Turn it off to give the panel a size of its own, in **Inspector** or with the **Shape** tool (`T`).
+- **Largest** is how wide and how high a panel with **Fit** may get. A longer text goes on to the next line, and what is too much scrolls.
+- **Scroll** is the same for a panel without **Fit**, as **List** is. Without it, what does not fit stands over the edge.
+
+The player scrolls with the wheel, by dragging the list or its bar, or with a finger, and the keys scroll to the button that they choose. **Node view** shows a list as the player sees it, and scrolls to the row that you choose in **Node hierarchy**. In a script, `scrollTo(node)` of the `suit.layout` goes to a row, such as the last level played.
+
 **Your own look:** `suit.theme` on the menu's node gives every widget under it your colors, or your pictures: an **Image** for **Normal**, **Hovered** and **Active**, where one that you leave out uses the one before. **Edge** is how many pixels at a picture's sides keep their size, so its corners stay sharp on a button of any size. `onlr.paint` has an **Image** and an **Edge** too, for the box of a menu or a dialog.
 
 See the **Interface** room in `samples/gallery`.
+
+### 6.7 Sound
+
+`audio.source` plays a sound at its node. Turn on **Stream** beside the file for long ones, such as songs. Turn on **Auto Play** for music, or play the sound from a script:
+
+``` lua
+self.node.components.audio.source:play()
+```
+
+`play` starts it, `stop` ends it, and `playNew` plays one more over those that still play, for shots and coins that overlap.
+
+**Volumes.** Put an `audio.mixer` on the top node, and name your kinds of sound in its **Kinds**, such as `music` and `effects`. Write one of them in the **Kind** of each `audio.source`. An options menu sets a whole kind at once: `onlr.tree.findComponent("audio.mixer"):setVolume("music", 0.5)`.
+
+**Balance them by ear.** Open the **Sound** workspace (`Alt+W`, `8`):
+
+1. **Sounds** lists every sound of your project under its kind. Click one and press `Space` to play it, as loud as in the game. Drag it onto another kind to change its kind. **Not used** holds the files that nothing in your project uses.
+2. Without a mixer yet, click **Add a mixer** in **Mixer**, and add your kinds with **+**.
+3. Start the music, then play the coin over it, and drag the faders until both sound right. The bar beside a fader shows how loud that kind is now.
+4. Or press **Play** and drag the faders while you play: you hear each change in the game at once. **Keep** writes the volumes into your project; without it, they are gone at **Stop**.
+
+**Songs that change.** Give each song its own node with an `audio.source`, put them on the top node so they play on from level to level, and give both the kind `music`. In the mixer, turn on **Single** for that kind: it then plays one sound at a time. With a **Fade** of 1.5 seconds on both songs, `boss:play()` fades the calm song out and the boss song in.
+
+**An intro that plays once.** In **Part**, **From** and **To** say which seconds of the file play, and **Loop From** where the loop goes back to. With an intro of 8 seconds, set **Loop From** to 8 and turn on **Looping**. Or drag the marks on the sound's **Wave** in the **Sound** workspace: the white ones at its ends, and the blue **loop**. Click the wave to hear it from there, and zoom with `Ctrl` and the wheel.
+
+**Sounds that do not repeat.** Footsteps that sound all the same tire the ear. In **Variation**:
+
+- **More** holds other files that may play instead, each with its **Chance**. Two more with 0.45 and 0.1 leave 0.45 for the first one. To hear them one after another, set **Order** to **in turn**. The bar under the **Wave** does the same: **+** adds a file, and you drag the border between two to say how often each plays.
+- **Pitch** of 0.05 plays each up to 5% higher or lower, and **Volume** of 0.1 up to 10% quieter.
+
+**Sounds with a place.** Turn on **Positional** in **Place**, and add `audio.listener` to the player or the camera: the sound gets louder as they come near, and comes from its side. The file must be mono.
+
+See the **Sound** room in `samples/gallery`.
 
 ## 7. Packages
 
@@ -932,7 +987,7 @@ If your `main.lua` sets its own `love.errorhandler`, call `onlr.errors.explain(m
 | `Ctrl+Y`, `Ctrl+Shift+Z`                  | Everywhere                                     | Redo                                                            |
 | `Ctrl+S`                                  | Everywhere                                     | Save all modified files                                         |
 | `Ctrl+K`                                  | Everywhere                                     | Open global search                                              |
-| `Alt+W`, `1`–`7`                          | Everywhere                                     | Switch to Node, Script, Shader, Tile, States, Animation, or UI  |
+| `Alt+W`, `1`–`8`                          | Everywhere                                     | Switch to Node, Script, Shader, Tile, States, Animation, UI, or Sound  |
 | `F5`, `F6`                                | Everywhere                                     | Play / Play this node                                           |
 | `F7`, `F8`, `Shift+F5`                    | Everywhere                                     | Pause / Step / Stop                                             |
 | `W`, `E`, `R`, `T`                        | Node view, Transform                           | Move, Rotate, Scale, Shape tools                                |

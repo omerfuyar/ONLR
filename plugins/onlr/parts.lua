@@ -251,6 +251,17 @@ function parts.add(file, part, parent, index, place)
   return ids[1]
 end
 
+-- What the node view has of a node of a file, by the node's path, which nodeview.lua gives, as it needs this file.
+---@type fun(file: string, path: string): table?
+local placedOf = function()
+  return nil
+end
+
+---@param fn fun(file: string, path: string): table?
+function parts.setPlaced(fn)
+  placedOf = fn
+end
+
 -- Adds a part where placeFor says, and tells in the console why it cannot.
 local function put(file, part)
   -- its package may have come in since the click
@@ -260,7 +271,10 @@ local function put(file, part)
   local id, why
   if parent then
     id, why = parts.add(file, part, parent, index, function(entry)
-      anchors.placeFree(entry, parts.boxOf(entry)[4], GAP, parent.children, beside)
+      anchors.placeFree(entry, parts.boxOf(entry)[4], GAP, parent.children, beside, function(node)
+        local placed = placedOf(file, node.path)
+        return placed and anchors.boxOf(placed)[4] or nil
+      end)
       cleanPlace(entry)
     end)
   else

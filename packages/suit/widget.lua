@@ -74,9 +74,15 @@ widget.pressed = nil
 ---@type suit.input?
 widget.typing = nil
 
+-- While a suit.layout that scrolls draws what it holds: whether the pointer is out of the part that shows, where nothing takes it. And whether
+-- the pointer drags such a layout now, so nothing else takes it (suit.scroll).
+widget.outside = false
+widget.scrolling = false
+
 ---@class suit.widget : onlr.Component
 ---@field font love.Font?
 ---@field text string?
+---@field value number? a slider's
 ---@field align string?
 ---@field valign string?
 ---@field drawn table? what SUIT would draw: the theme's arguments
@@ -91,16 +97,18 @@ widget.typing = nil
 ---@field _size (fun(self: suit.widget, w: number?, h: number?): number?, number?)? pure size measurement with no SUIT side effects
 ---@field _skipped boolean? the keys go past it, as past a label
 ---@field _move (fun(self: suit.widget, direction: "left"|"right"|"up"|"down"): boolean)? takes an arrow key itself, as a slider does, or says no
+---@field _drags (fun(self: suit.widget, axis: "x"|"y"): boolean)? whether a drag along an axis is its own, as along a slider
+---@field _outside boolean? the pointer was out of what shows of it when it drew, as a suit.layout scrolled it out of sight
 ---@field _ask fun(self: suit.widget, core: suit.Core, opt: table, x: number, y: number, width: number?, height: number?): table asks SUIT for
 ---the widget in a rectangle of its node's space, whose size SUIT fits to what the widget holds where it is nil
 ---@field _answer fun(self: suit.widget, result: table) acts on what SUIT answered
 ---@field _draw fun(self: suit.widget, ...) draws what SUIT would have drawn
 local Widget = {}
 
--- The suit.theme of a widget's node: the nearest above it that runs, its own node's first, or nil for the game's theme.
+---The suit.theme of a widget's node: the nearest above it that runs, its own node's first, or nil for the game's theme.
 ---@param node onlr.Node
 ---@return suit.theme?
-local function themeOf(node)
+function widget.themeOf(node)
   local n = node ---@type onlr.Node?
   while n do
     local own = rawget(n.components, "suit")
@@ -110,6 +118,15 @@ local function themeOf(node)
     end
     n = n:getParent()
   end
+end
+
+---The suit.layout of a node that runs, or nil.
+---@param node onlr.Node
+---@return suit.layout?
+function widget.layoutOn(node)
+  local own = rawget(node.components, "suit")
+  local layout = own and rawget(own, "layout")
+  return layout and layout:isEnabled() and layout or nil
 end
 
 ---A widget's rectangle in its node's space: the one around the node's onlr.shape, overridden on any axis stretched by a parent
@@ -209,7 +226,7 @@ local function ask(self, on, x, y, down)
   on:updateMouse(x, y, down)
   local drawn
   local opt = { id = self, font = self.font, align = self.align ~= "" and self.align or nil, valign = self.valign }
-  local theme = themeOf(self.node)
+  local theme = widget.themeOf(self.node)
   if theme then
     opt.color, opt.cornerRadius = theme:_colors(), theme.cornerRadius
   end
@@ -221,8 +238,8 @@ local function ask(self, on, x, y, down)
   return result
 end
 
----Whether a widget can be clicked now: it runs, with all above it.
----@param w suit.widget
+---Whether a widget or a layout can be used now: it runs, with all above it.
+---@param w suit.widget|suit.layout
 ---@return boolean
 function widget.runs(w)
   local node = w.node
@@ -264,22 +281,61 @@ local function pointer(self)
   return x, y
 end
 
+---Keeps how the space that is drawn into lies in the drawing, from which the next update reads the pointer.
+---@param self table a widget, or a layout
+function widget.keepSpace(self)
+  local ox, oy = love.graphics.inverseTransformPoint(0, 0)
+  local xx, xy = love.graphics.inverseTransformPoint(1, 0)
+  local yx, yy = love.graphics.inverseTransformPoint(0, 1)
+  local s = self.space or {}
+  self.space = s
+  s[1], s[2], s[3], s[4], s[5], s[6] = ox, oy, xx - ox, xy - oy, yx - ox, yy - oy
+end
+
+---The pointer in the space that was kept, or nothing before the first drawing.
+---@param self table
+---@return number? x, number? y
+function widget.pointerIn(self)
+  local s = self.space
+  local px, py = pointer(self)
+  if s and px and py then
+    return s[1] + s[3] * px + s[5] * py, s[2] + s[4] * px + s[6] * py
+  end
+end
+
+---The widget that shows on top under the pointer, by the last drawing, or nil.
+---@return suit.widget?
+function widget.under()
+  if ended then
+    return drawnTop
+  end
+  return top
+end
+
+---The widget drawn last under the pointer in this drawing so far, or nil.
+---@return suit.widget?
+function widget.drawnUnder()
+  return drawnTop
+end
+
 function Widget:update(dt)
   widget.step(self, dt)
   if ended then
     -- the first widget of the frame: the one on top is what the last frame's drawing found
     top, drawnTop = drawnTop, nil
+    widget.outside = false
     takeKeys()
   end
   ended = false
   local x, y = math.huge, math.huge
-  local s = self.space
-  local px, py = pointer(self)
-  -- a widget under another that shows on top takes no pointer, and none does while the keys choose, but for one that the pointer holds
-  local covered = top ~= nil and top ~= self and not top.node:isDestroyed()
+  -- a widget under another that shows on top takes no pointer, nor one that is scrolled out of sight, but for a slider that is dragged past its
+  -- side; and none does while the keys choose, but for one that the pointer holds
+  local covered = top ~= nil and top ~= self and not top.node:isDestroyed() or self._outside
+  local dragged = self._drags ~= nil and core:isActive(self)
   local resting = widget.chosen ~= nil and (clicked or not core:anyActive())
-  if s and px and py and not covered and not resting then
-    x, y = s[1] + s[3] * px + s[5] * py, s[2] + s[4] * px + s[6] * py
+  if (dragged or not covered) and not resting and not widget.scrolling then
+    local px, py = widget.pointerIn(self)
+    x, y = px or x, py or y
   end
   self.result = ask(self, core, x, y)
   self:_answer(self.result)
@@ -340,16 +396,12 @@ end
 
 -- Draws what SUIT would have drawn, and keeps the node's space, from which the pointer is read in the next update.
 function Widget:draw()
-  local ox, oy = love.graphics.inverseTransformPoint(0, 0)
-  local xx, xy = love.graphics.inverseTransformPoint(1, 0)
-  local yx, yy = love.graphics.inverseTransformPoint(0, 1)
-  local s = { ox, oy, xx - ox, xy - oy, yx - ox, yy - oy }
-  self.space = s
+  widget.keepSpace(self)
+  self._outside = widget.outside
   local d = self.drawn
-  local px, py = pointer(self)
-  if d and px and py then
+  local x, y = widget.pointerIn(self)
+  if d and x and y and not widget.outside then
     -- drawn after those before it, a widget under the pointer is on top of them
-    local x, y = s[1] + s[3] * px + s[5] * py, s[2] + s[4] * px + s[6] * py
     local rx, ry, rw, rh = self:_rectangle(unpack(d, 1, d.n))
     if x >= rx and y >= ry and x <= rx + rw and y <= ry + rh then
       drawnTop = self

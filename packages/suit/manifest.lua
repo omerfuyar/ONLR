@@ -5,7 +5,7 @@ return {
   name = "suit",
   description = "In-game UI widgets (buttons, labels, checkboxes, sliders, inputs)",
   -- The package's own version, which grows when ONLR changes the package, and the licence of ONLR's files in it.
-  version = "0.5.0",
+  version = "0.6.0",
   license = "0BSD",
   -- The library that it wraps, as its author ships it in library/: its version, where it comes from, and its licence.
   -- SUIT names no version: this is its last commit.
@@ -31,8 +31,9 @@ return {
     { name = "Slider", file = "slider.lua", doc = "A number that the player drags, such as the volume" },
     { name = "Text field", file = "input.lua", doc = "A line that the player types in, such as a name" },
     { name = "Picture button", file = "imagebutton.lua", doc = "A button that is a picture" },
-    { name = "Row", file = "row.lua", doc = "Arranges what is put into it side by side" },
-    { name = "Column", file = "column.lua", doc = "Arranges what is put into it below each other" },
-    { name = "Panel", file = "panel.lua", doc = "A filled box that arranges what is put into it, such as a menu" },
+    { name = "Row", file = "row.lua", doc = "Arranges what is put into it side by side, and grows with it" },
+    { name = "Column", file = "column.lua", doc = "Arranges what is put into it below each other, and grows with it" },
+    { name = "Panel", file = "panel.lua", doc = "A filled box that grows with what is put into it, such as a menu" },
+    { name = "List", file = "list.lua", doc = "A filled box of one size that scrolls what does not fit, such as an inventory" },
   },
 }

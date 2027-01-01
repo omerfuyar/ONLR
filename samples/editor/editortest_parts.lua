@@ -125,7 +125,7 @@ return {
     end
 
     -- A click: the first part brings its package, and a click right after it goes into it, once the types are known
-    check(#test.panel(partsId).test.tiles == 9, "suit gives nine parts, not " .. #test.panel(partsId).test.tiles)
+    check(#test.panel(partsId).test.tiles == 10, "suit gives ten parts, not " .. #test.panel(partsId).test.tiles)
     check(not help.exists("packages/suit/manifest.lua"), "the project starts without suit")
     click("Panel")
     test.wait(0.05)
@@ -152,10 +152,31 @@ return {
     waitNames("Panel", "Button, Checkbox", "one Undo takes the label away")
     test.key("Ctrl+Y")
     waitNames("Panel", "Button, Label, Checkbox", "and Redo brings it back")
+    -- the panel is as large as what it holds: 32 of padding, a button, two of 24 and the gaps
+    local function shape(path)
+      for _, node in ipairs(test.call("onlr.view", FILE).nodes) do
+        if node.path == path then
+          return table.concat(node.rect or {}, " ")
+        end
+      end
+    end
+    check(waitUntil(test, function() return shape(panel.id) == "0 0 192 136" end, 5), "the panel fits what it holds, not " .. tostring(shape(panel.id)))
+    test.match(child(file(), "Panel").components.onlr.shape.height, 216, "and its file keeps its own size")
+    -- what the layout sets cannot be changed: the Shape tool has no handle and says why, and so does the number in the inspector
+    choose("Panel")
+    test.call("onlr.toolShape")
+    check(waitUntil(test, function() return view().noHandles == "suit.layout sets its size: Fit is on" end, 5), "the view says what sets the size: " .. tostring(view().noHandles))
+    check(next(view().handles or {}) == nil, "a panel that fits has no handles")
+    test.call("onlr.toolMove")
+    test.move(help.placeIn(test, "onlr.inspector", panel.id .. ":onlr.shape:height", 0.5, 0.5, UI))
+    check(waitUntil(test, function()
+      local tip = test.tooltip()
+      return tip ~= nil and tip.text:find("suit.layout sets it: Fit is on", 1, true) ~= nil
+    end, 5), "and the height says it too: " .. tostring(test.tooltip() and test.tooltip().text))
     choose()
     click("Row")
     waitNames("", "Panel, Row", "a row under the first node")
-    check(anchor(child(file(), "Row")).align == "center" and child(file(), "Row").posY == 136, "the row keeps its anchor there, below the panel")
+    check(anchor(child(file(), "Row")).align == "center" and child(file(), "Row").posY == 96, "the row keeps its anchor there, below the panel")
     help.act(test, "setField", FILE, { child(file(), "Row").id }, "posY", 0)
     waitUntil(test, function() return child(file(), "Row").posY == nil end, 5)
 
@@ -203,11 +224,12 @@ return {
     choose()
     click("Label")
     waitNames("", "Panel, Row, Picture button, Label", "a label under the first node")
-    test.match(placed("Label"), "center middle 0 128", "below the panel, which is in the middle")
+    test.match(placed("Label"), "center middle 0 88", "below the panel, which is in the middle")
     test.key("Ctrl+Z")
     waitNames("", "Panel, Row, Picture button", "the corner as it was")
 
-    -- over a row it goes among its nodes, where a line shows; the row is 336 wide, in the middle of the screen
+    -- over a row it goes among its nodes, where a line shows; the empty row is 336 wide, in the middle of the screen, and then as
+    -- wide as its buttons
     landing, drop = drag("Button", inView(100, 120))
     check(landing and landing.holds and landing.parent == child(file(), "Row").id and not landing.line, "the row takes the first button, without a line")
     drop()
@@ -216,7 +238,7 @@ return {
     check(waitUntil(test, function()
       for _, node in ipairs(test.call("onlr.view", FILE).nodes) do
         if node.path == child(child(file(), "Row"), "Button").id then
-          return node.place[5] == -8 and node.place[6] == 100
+          return node.place[5] == 80 and node.place[6] == 100
         end
       end
     end, 5), "the button stands at the row's start")
@@ -318,12 +340,54 @@ return {
     check(anchor(child(child(file(), "Row"), "Label")) == nil, "a pasted node has no anchor in a row")
     test.key("Ctrl+Z")
 
+    -- A list that scrolls shows as in the game: it goes to a row that is chosen, and takes no click where a row is cut away (DESIGN 11.13);
+    -- on a high screen, which has room for all of it
+    test.click(help.placeIn(test, "onlr.screens", "picture:360x800", 0.5, 0.5, UI))
+    check(waitUntil(test, function() return shownWhole(360, 800) end, 10), "the view shows a high screen")
+    choose()
+    click("List")
+    waitNames("", "Panel, Row, Picture button, Label, List", "the list")
+    local buttons = {}
+    for i = 1, 6 do
+      choose("List")
+      click("Button")
+      buttons[i] = "Button"
+      waitNames("List", table.concat(buttons, ", "), "a button in the list")
+    end
+    local list = child(file(), "List")
+    -- where a node's top left is on the screen, and its size
+    local function boxOf(id)
+      for _, node in ipairs(test.call("onlr.view", FILE).nodes) do
+        if node.path == id then
+          return node.place[5] + node.rect[1], node.place[6] + node.rect[2], node.rect[3], node.rect[4]
+        end
+      end
+    end
+    local function rowAt(i, wanted, what)
+      check(waitUntil(test, function()
+        local _, top = boxOf(list.id)
+        local _, at = boxOf(list.children[i].id)
+        return at and at - top == wanted
+      end, 5), ("%s: %s"):format(what, tostring((select(2, boxOf(list.children[i].id))))))
+    end
+    rowAt(6, 216 - 16 - 40, "the list goes to the new row, its last")
+    test.call("onlr.choose", FILE, { list.children[1].id }, true, false)
+    rowAt(1, 16, "and back to the first, which is chosen")
+    local left, top, width, height = boxOf(list.id)
+    local _, last, _, tall = boxOf(list.children[6].id)
+    check(last > top + height, "the last row is out of the list")
+    test.click(inView(left + width / 2, last + tall / 2))
+    test.wait(0.1)
+    check((test.panel(treeId).test.chosen or {})[1] ~= list.children[6].id, "a click takes no row that does not show")
+    test.click(inView(left + width / 2, top + 16 + 48 + 20))
+    check(waitUntil(test, function() return (test.panel(treeId).test.chosen or {})[1] == list.children[2].id end, 5), "and takes one that does")
+
     -- A project whose copy of the package is from before its parts says so
     local manifest = help.read("packages/suit/manifest.lua")
     help.write("packages/suit/manifest.lua", (manifest:gsub("\n  parts = %b{},", "")))
     check(waitUntil(test, function() return #test.panel(partsId).test.tiles == 0 end, 8), "an old copy gives no parts")
     help.write("packages/suit/manifest.lua", manifest)
-    check(waitUntil(test, function() return #test.panel(partsId).test.tiles == 9 end, 8), "the new one gives them again")
+    check(waitUntil(test, function() return #test.panel(partsId).test.tiles == 10 end, 8), "the new one gives them again")
 
     -- while the panels show the running game, it says that parts go into the node file, and shows that again
     test.call("onlr.playFile")
@@ -331,7 +395,7 @@ return {
     test.match(#test.panel(partsId).test.tiles, 0, "no part shows")
     local button, panel = test.panel(partsId).test.showFile, test.rect(partsId)
     test.click(panel.x + button.x + 20, panel.y + button.y + button.height / 2)
-    check(waitUntil(test, function() return #test.panel(partsId).test.tiles == 9 end, 5), "the node file takes them")
+    check(waitUntil(test, function() return #test.panel(partsId).test.tiles == 10 end, 5), "the node file takes them")
     test.call("onlr.stop")
     help.noFault(test)
   end,

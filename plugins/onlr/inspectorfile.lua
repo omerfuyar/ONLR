@@ -17,6 +17,7 @@ local applybase = require("applybase")
 local instanceChanges = require("changes")
 local rows = require("inspectorrows")
 local anchors = require("anchors")
+local setby = require("setby")
 local scripttemplates = require("scripttemplates")
 
 local STYLES = ui.styles()
@@ -634,9 +635,9 @@ function inspectorfile.build(self, out)
           end
         end
         local function sized(name, value, of)
-          local why = anchors.setsIt(nodes, typeName, name)
+          local why = setby.why(nodes, typeName, name)
           if why then
-            -- as large as the anchor makes it, where the node view shows it
+            -- as large as the component that sets it makes it, where the node view shows it
             local placed = #paths == 1 and nodeview.placed(file, paths[1])
             value = placed and anchors.boxOf(placed)[name == "width" and 3 or 4] or value
           end
@@ -747,6 +748,13 @@ function inspectorfile.build(self, out)
       headingControls[#headingControls + 1] = ui.button({ ui.icon("onlr.animations") }, { id = cid .. ":openAnimations", slot = "heading",
         tooltip = "Show the frames in the Animation workspace", onClick = function()
           require("animationpanels").open(file, paths[1])
+        end })
+    end
+    -- and a sound, or the volumes of the kinds of sound, in the Sound workspace (DESIGN 13.17)
+    if info and (info.sounds or info.mixer) and #paths == 1 then
+      headingControls[#headingControls + 1] = ui.button({ ui.icon("onlr.sound") }, { id = cid .. ":openSound", slot = "heading",
+        tooltip = info.sounds and "Show the wave in the Sound workspace" or "Show the faders in the Sound workspace", onClick = function()
+          require("soundpanels").open(file, paths[1])
         end })
     end
     local openBtn = openType(cid, typeName)

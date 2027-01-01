@@ -28,6 +28,8 @@ check.run(function()
   -- a type whose states the editor's States workspace draws has what the workspace needs (DESIGN 6.5)
   check.fails(function() component.type("badstates") end, "a type with editorStates needs the property events", "a state machine without events is refused")
   check.fails(function() component.type("badanimations") end, "a type with editorAnimations needs the property grid", "animations without a grid are refused")
+  check.fails(function() component.type("badsounds") end, "a type with editorSounds needs the properties sound, kind", "a sound without a kind is refused")
+  check.fails(function() component.type("badmixer") end, "a type with editorMixer needs the property kinds", "a mixer without kinds is refused")
   check.fails(function() component.type("badicon") end, 'editorIcon is an icon\'s name, such as "onlr.sound"', "an icon that is no name is refused")
   check.fails(function() component.type("badholds") end, "editorHolds is true for a type that arranges the nodes under its own", "one that holds nothing true or false")
 

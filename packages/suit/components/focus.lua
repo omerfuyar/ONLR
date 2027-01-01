@@ -2,6 +2,7 @@
 -- clicks the one that they chose, which shows as hovered (DESIGN 11.13). So a menu needs no pointer, and a button beside a running game,
 -- which is under no suit.focus, takes no key from the player.
 local onlr = require("onlr")
+local scroll = require("suit.scroll")
 local widget = require("suit.widget")
 
 ---Moves between the widgets under its node by the keys or a gamepad.
@@ -104,10 +105,14 @@ local function chosenOf(self)
   return self._at
 end
 
--- Shows what the one that has the keys chose, or nothing while the player uses the pointer.
+-- Shows what the one that has the keys chose, or nothing while the player uses the pointer. A list that holds it scrolls to it.
 local function show()
   local focus = current()
-  widget.chosen = byKeys and focus and chosenOf(focus) or nil
+  local chosen = byKeys and focus and chosenOf(focus) or nil
+  if chosen and chosen ~= widget.chosen then
+    scroll.reveal(chosen.node)
+  end
+  widget.chosen = chosen
 end
 
 -- A widget's rectangle in the world: its left, top, right and bottom.

@@ -317,7 +317,7 @@ function viewinput.pointer(self, event, picking, pick)
           cx, cy = node.rect[1] + node.rect[3] / 2, node.rect[2] + node.rect[4] / 2
         end
         local sx, sy = self:toScreen(tools.nodeToWorld(node, cx, cy))
-        local free = not self:isMarked("hidden", node.path) and not self:isMarked("locked", node.path)
+        local free = self:isSeen(node) and not self:isMarked("locked", node.path)
           and (node.rect ~= nil or viewicons.isShown(self, node))
         if free and sx >= x1 and sx <= x2 and sy >= y1 and sy <= y2 and not taken[node.path] then
           paths[#paths + 1] = node.path

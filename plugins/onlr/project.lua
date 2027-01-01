@@ -420,6 +420,19 @@ local function isImage(path)
   return IMAGES[(path:match("%.(%w+)$") or ""):lower()] == true
 end
 
+-- A node with a sprite of an image, named after its file, as a drop makes it.
+---@param image string
+---@param to onlr.editor.FilesTo
+---@param quad table? the part of the image
+---@param origin table?
+---@return { entry: table, name: string }
+local function spriteEntry(image, to, quad, origin)
+  local name = image:match("([^/]*)%.%w+$")
+  name = name:sub(1, 1):upper() .. name:sub(2)
+  return { name = name, entry = { name = name, posX = to.x ~= 0 and to.x or nil, posY = to.y ~= 0 and to.y or nil,
+    components = { onlr = { sprite = { image = image, quad = quad, origin = origin } } } } }
+end
+
 ---Puts dropped files into a node file as one change (DESIGN 13.3, 13.4): a script or an ira-script becomes a component of a node, as Add component
 ---makes it, a node file an instance, and an image a node with a sprite of it. A file from outside the project is copied in first, after asking.
 ---What is not added, the console says.
@@ -442,16 +455,29 @@ local function dropFiles(file, paths, to)
         say(problem, nil, "warn")
       end
     elseif inside and isImage(inside) then
-      local name = inside:match("([^/]*)%.%w+$")
-      name = name:sub(1, 1):upper() .. name:sub(2)
-      entries[#entries + 1] = { name = name, entry = { name = name, posX = to.x ~= 0 and to.x or nil, posY = to.y ~= 0 and to.y or nil,
-        components = { onlr = { sprite = { image = inside } } } } }
+      entries[#entries + 1] = spriteEntry(inside, to)
     end
   end
   if #typeNames > 0 and not to.node then
     say(#typeNames == 1 and ("Drop %s on a node to add it."):format(typeNames[1]) or "Drop scripts on a node to add them.", nil, "warn")
   end
   local made, message = edits.addDropped(file, to, typeNames, entries)
+  if message then
+    say(message, nil, "warn")
+  end
+  return made
+end
+
+---What a drag out of the Sheet panel holds (DESIGN 13.14): a part of an image, and the origin that its sprite gets.
+---@alias onlr.editor.Picture { image: string, quad: { x: number, y: number, width: number, height: number }, origin: { x: number, y: number }? }
+
+---Puts a picture of a sheet into a node file, as a node with a sprite of it.
+---@param file string
+---@param value onlr.editor.Picture
+---@param to onlr.editor.FilesTo
+---@return string[] ids the new node's
+local function dropPicture(file, value, to)
+  local made, message = edits.addDropped(file, to, {}, { spriteEntry(value.image, to, value.quad, value.origin) })
   if message then
     say(message, nil, "warn")
   end
@@ -928,6 +954,7 @@ part.moveRefusal = edits.moveRefusal
 part.topmost = edits.topmost
 part.isImage = isImage
 part.dropFiles = dropFiles
+part.dropPicture = dropPicture
 for name, entry in pairs(functions) do
   part[name] = entry.fn
 end

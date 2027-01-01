@@ -7,17 +7,19 @@ local mix = require("audio.mix")
 ---Master volume and named sound categories such as music and sfx.
 ---@class audio.mixer : onlr.Component
 ---@field master number
----@field kinds {name: string, volume: number}[]
+---@field kinds {name: string, volume: number, single: boolean}[]
 ---@field private applied number? the master volume last given to LÖVE
 local Mixer = {}
 
 Mixer.description = "Master volume and named sound categories (such as music or sfx)."
 Mixer.editorIcon = "onlr.sound"
+Mixer.editorMixer = true
 
 Mixer.master = onlr.property.number(1, { min = 0, max = 1, description = "Master volume for all sounds" })
 Mixer.kinds = onlr.property.list(onlr.property.group({
   name = onlr.property.string("music", { description = "Category name referenced by audio.source" }),
   volume = onlr.property.number(1, { min = 0, max = 1, description = "Volume multiplier for this category" }),
+  single = onlr.property.bool(false, { description = "One at a time: a sound of this category that starts stops the one before, such as the next song" }),
 }), { description = "Named sound categories and their volume multipliers" })
 
 function Mixer:enable()
@@ -84,6 +86,14 @@ end
 ---@return number
 function Mixer:_volumeOf(name, who)
   return kindOf(self, name, who).volume
+end
+
+-- For audio.source: whether a kind plays one sound at a time.
+---@param name string
+---@param who string
+---@return boolean
+function Mixer:_isSingle(name, who)
+  return kindOf(self, name, who).single == true
 end
 
 return Mixer

@@ -106,7 +106,7 @@ end
 ---@param node table the view's
 ---@return boolean
 function viewicons.isShown(view, node)
-  if view:isMarked("hidden", node.path) then
+  if not view:isSeen(node) then
     return false
   end
   return view:shows("icons") or node.errors ~= nil or view:shows("gizmos") and view:isChosen(node.path)

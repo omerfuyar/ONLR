@@ -17,7 +17,7 @@ local calls = {}
 local EVENTS = {
   load = true, enable = true, start = true, fixedUpdate = true, update = true, lateUpdate = true, draw = true,
   drawTree = true, disable = true, destroy = true, nodePaused = true, nodeResumed = true, loadEditor = true, updateEditor = true, drawEditor = true,
-  drawMarks = true, drawTreeEditor = true, bounds = true,
+  drawMarks = true, drawTreeEditor = true, resetEditor = true, revealEditor = true, cutsTree = true, bounds = true,
 }
 do
   local ok, blocks = pcall(dofile, ecs.plugin.folder .. "../../packages/onlr/library/blocks/event.lua")

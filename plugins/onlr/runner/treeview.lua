@@ -47,7 +47,7 @@ local function groupOf(node, game)
   local list
   for _, r in ipairs(node._records) do
     local c = r.component
-    local draws = r.enabled and (c.drawTreeEditor or game and AS_IN_GAME[r.type.name] and c.drawTree)
+    local draws = r.enabled and not r.ungrouped and (c.drawTreeEditor or game and AS_IN_GAME[r.type.name] and c.drawTree)
     if draws then
       list = list or {}
       list[#list + 1] = { component = c, draws = draws }
@@ -187,6 +187,76 @@ local function rectOf(node, parts)
   return x1, y1, x2, y2, count, sized
 end
 
+-- The rectangle in the world around one of a node's own space, by the node's place, as left, top, right and bottom.
+local function around(place, x1, y1, x2, y2)
+  local a, b, c, d, tx, ty = place[1], place[2], place[3], place[4], place[5], place[6]
+  local ax, ay = a * x1 + c * y1 + tx, b * x1 + d * y1 + ty
+  local bx, by = a * x2 + c * y1 + tx, b * x2 + d * y1 + ty
+  local cx, cy = a * x2 + c * y2 + tx, b * x2 + d * y2 + ty
+  local dx, dy = a * x1 + c * y2 + tx, b * x1 + d * y2 + ty
+  return math.min(ax, bx, cx, dx), math.min(ay, by, cy, dy), math.max(ax, bx, cx, dx), math.max(ay, by, cy, dy)
+end
+
+-- Whether a component of a node cuts what is under it at the node's bounds now, as a list that scrolls does (DESIGN 6.5).
+local function cutsTree(node)
+  for _, r in ipairs(node._records) do
+    local c = r.component
+    if r.enabled and c.cutsTree then
+      local ok, cuts = pcall(c.cutsTree, c)
+      if not ok then
+        treeview.mark(node, tostring(cuts))
+      elseif cuts == true then
+        return true
+      end
+    end
+  end
+  return false
+end
+
+-- The rectangle of the world that the nodes above a node leave of it, as { left, top, right, bottom }; nil when none cuts it. known keeps the
+-- answer for each node above.
+---@param node onlr.Node
+---@param known table<onlr.Node, number[]|false>
+---@return number[]?
+local function cutOf(node, known)
+  local above = node._parent
+  if not above then
+    return nil
+  end
+  local cut = known[above]
+  if cut == nil then
+    cut = cutOf(above, known) or false
+    local x1, y1, x2, y2
+    if cutsTree(above) then
+      x1, y1, x2, y2 = rectOf(above)
+    end
+    if x1 then
+      local left, top, right, bottom = around({ above:_world() }, x1, y1, x2, y2)
+      cut = cut and { math.max(cut[1], left), math.max(cut[2], top), math.min(cut[3], right), math.min(cut[4], bottom) } or { left, top, right, bottom }
+    end
+    known[above] = cut
+  end
+  return cut or nil
+end
+
+---Tells the components above a node that it was chosen, so a list scrolls to it (DESIGN 6.5). One that fails marks its node.
+---@param node onlr.Node
+function treeview.reveal(node)
+  local above = node._parent
+  while above do
+    for _, r in ipairs(above._records) do
+      local c = r.component --[[@as table]]
+      if r.enabled and c.revealEditor then
+        local ok, err = pcall(c.revealEditor, c, node)
+        if not ok then
+          treeview.mark(above, tostring(err))
+        end
+      end
+    end
+    above = above._parent
+  end
+end
+
 ---What a node's position counts from, and the node's own box where it is, both in its parent's space, while it has an onlr.anchor that is on
 ---(DESIGN 10): so the inspector leaves the node there as it gets another side (13.4). Asked after the node's place, which works them out.
 ---@param node onlr.Node
@@ -201,7 +271,8 @@ end
 -- A node's bounds as the editor gets them: in its own space, with its place in the world and its own fields (DESIGN 12.3); as parts,
 -- those of each component with a size of its own, which the Shape tool's handles are on (13.3), when another component has bounds too;
 -- as sized, whether all that has bounds has such a size; as holds, whether a node without bounds draws something all the same, so the
--- node view shows no icon over it (13.3); and as anchor, what its onlr.anchor counts from.
+-- node view shows no icon over it (13.3); as cuts, whether it cuts what is under it at its bounds (6.5); and as anchor, what its onlr.anchor
+-- counts from.
 local function boundsOf(node, active, idOf)
   local parts = {}
   local x1, y1, x2, y2, count, sized = rectOf(node, parts)
@@ -215,6 +286,7 @@ local function boundsOf(node, active, idOf)
     place = { a, b, c, d, tx, ty },
     rect = x1 and { x1, y1, x2 - x1, y2 - y1 },
     holds = not x1 and drawsAnywhere(node) or nil,
+    cuts = x1 and cutsTree(node) or nil,
     parts = count > 1 and sized > 0 and parts or nil,
     sized = sized > 0 and sized == count or nil,
     errors = node._errors,
@@ -309,17 +381,12 @@ local function extentOf(node, running)
   if not cx1 then
     return { always = true, marks = marks, place = place, holds = drawsAnywhere(node, running) or nil }
   end
-  -- the four corners in the world, and the rectangle around them
-  local ax, ay = a * cx1 + c * cy1 + tx, b * cx1 + d * cy1 + ty
-  local bx, by = a * cx2 + c * cy1 + tx, b * cx2 + d * cy1 + ty
-  local cx, cy = a * cx2 + c * cy2 + tx, b * cx2 + d * cy2 + ty
-  local dx, dy = a * cx1 + c * cy2 + tx, b * cx1 + d * cy2 + ty
-  local left, right = math.min(ax, bx, cx, dx), math.max(ax, bx, cx, dx)
-  local top, bottom = math.min(ay, by, cy, dy), math.max(ay, by, cy, dy)
+  local left, top, right, bottom = around(place, cx1, cy1, cx2, cy2)
   return {
     left = left, right = right, top = top, bottom = bottom, marks = marks, place = place,
     rect = x1 and { x1, y1, x2 - x1, y2 - y1 } or nil,
     holds = not x1 and drawsAnywhere(node, running) or nil,
+    cuts = x1 and cutsTree(node) or nil,
     always = always,
   }
 end
@@ -333,7 +400,7 @@ end
 ---The nodes of a view of the running game whose bounds it sends (DESIGN 12.6): those whose bounds are in the view or near its edges,
 ---a node with no bounds by its place, and the chosen ones, in the order of drawing, then the nodes above them. Each node's place and
 ---rectangle go into a new view.extents, as { place = { a, b, c, d, tx, ty }, rect = { x, y, width, height }, holds = true for one without a
----rectangle that draws something, or that holds a node to see }, which the bounds are written from, and the draw that follows passes over the
+---rectangle that draws something, or that holds a node to see, cuts = true for one that cuts what is under it }, which the bounds are written from, and the draw that follows passes over the
 ---nodes out of the view by them, as the preview's do (DESIGN 12.4).
 ---@param view table x, y, zoom, width and height
 ---@param root onlr.Node
@@ -566,10 +633,16 @@ function treeview.render(view, root, hidden, chosen)
     if not entry.active or isHidden then
       return
     end
-    if entry.group and overlays.shaders == false then
-      drawList(orderedOf(node, true))
-      return
-    elseif entry.group then
+    local group = entry.group
+    if group and overlays.shaders == false then
+      -- what cuts its nodes is no shader
+      group = cutsTree(node) and group or nil
+      if not group then
+        drawList(orderedOf(node, true))
+        return
+      end
+    end
+    if group then
       -- All of LÖVE's drawing state is saved before drawTreeEditor and restored after, as for drawEditor (DESIGN 6.5).
       local depth = love.graphics.getStackDepth()
       love.graphics.push("all")
@@ -579,8 +652,8 @@ function treeview.render(view, root, hidden, chosen)
         drawList(orderedOf(node, true))
         grouped = grouped - 1
       end
-      for i = #entry.group, 1, -1 do
-        local inner, own = fn, entry.group[i]
+      for i = #group, 1, -1 do
+        local inner, own = fn, group[i]
         fn = function()
           own.draws(own.component, inner)
         end
@@ -669,18 +742,24 @@ function treeview.render(view, root, hidden, chosen)
     love.graphics.pop()
   end
   -- each node's marks, as a camera's frame, above every node and outside every group, so no shader shades them (DESIGN 6.5), and with
-  -- LÖVE's own font and line, whatever the running game set
+  -- LÖVE's own font and line, whatever the running game set; cut where a node above cuts the node
   fresh()
   place()
-  local done = {}
+  local done, cuts = {}, {}
   for _, node in ipairs(marked) do
     if not done[node] then
       done[node] = true
+      local cut = cutOf(node, cuts)
       for _, r in ipairs(node._records) do
         local c = r.component
         if r.enabled and c.drawMarks then
           local depth = love.graphics.getStackDepth()
           love.graphics.push("all")
+          if cut then
+            local zoom = view.zoom * finer
+            local x, y = math.floor((cut[1] - view.x) * zoom), math.floor((cut[2] - view.y) * zoom)
+            love.graphics.setScissor(x, y, math.max(0, math.ceil((cut[3] - view.x) * zoom) - x), math.max(0, math.ceil((cut[4] - view.y) * zoom) - y))
+          end
           love.graphics.applyTransform(node:_drawTransform())
           local ok, err = pcall(c.drawMarks, c, chosen(node))
           while love.graphics.getStackDepth() > depth do
@@ -695,6 +774,10 @@ function treeview.render(view, root, hidden, chosen)
   end
 
   view.arranged = arranged
+  if arranged then
+    -- a layout that what it holds fits into no more, or again, draws as a group, or as none (DESIGN 5)
+    view.orders = nil
+  end
   while love.graphics.getStackDepth() > outer do
     love.graphics.pop()
   end

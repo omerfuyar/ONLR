@@ -12,8 +12,6 @@ local life = require("onlr.library.life")
 ---@field private _area number[]? and what the position counts from, and the node's own box, both in its parent's space: x, y, width and height
 ---@field private _box number[]?
 ---@field private _looking boolean? it looks now, so a node that asks for a place that depends on its own gets the last one
----@field private _own table<string, number> the shape's own width and height, while it is stretched
----@field private _set table<string, number> the width and the height that the stretch set
 local Anchor = {}
 
 Anchor.description = "Keeps its node at a side of the screen, or of the box that it is in, on every screen. Position counts from there."
@@ -21,6 +19,10 @@ Anchor.description = "Keeps its node at a side of the screen, or of the box that
 Anchor.needs = {
   { "onlr.shape", when = { align = "stretch" } },
   { "onlr.shape", when = { valign = "stretch" } },
+}
+Anchor.editorSets = {
+  { "onlr.shape", "width", when = { align = "stretch" } },
+  { "onlr.shape", "height", when = { valign = "stretch" } },
 }
 
 Anchor.align = onlr.property.choice("left", {
@@ -131,28 +133,6 @@ local function areaOf(self)
   return x / sx, y / sy, w / sx, h / sy
 end
 
--- Gives the shape a width or a height, or its own back for nil. A size that another set since, such as the node view after an edit of the
--- shape, is the shape's own from then on.
----@param self onlr.anchor
----@param shape onlr.shape
----@param side "width"|"height"
----@param size number?
-local function stretch(self, shape, side, size)
-  self._own, self._set = self._own or {}, self._set or {}
-  local own, set = self._own, self._set
-  if size then
-    if shape[side] ~= set[side] then
-      own[side] = shape[side]
-    end
-    shape[side], set[side] = size, size
-  elseif set[side] then
-    if shape[side] == set[side] then
-      shape[side] = own[side]
-    end
-    own[side], set[side] = nil, nil
-  end
-end
-
 -- Not called by scripts: the node's place asks it, each time that it is worked out (library/node.lua). How far the side that the position
 -- counts from is, in the node's parent's space, and sets the size of a shape that it stretches. It makes no table after the first, as it runs
 -- at each draw.
@@ -171,8 +151,8 @@ function Anchor:_offset()
   if shape then
     local sized = shape.kind == "rectangle" and shape:isEnabled()
     local wide, high = sized and self.align == "stretch" and sx ~= 0, sized and self.valign == "stretch" and sy ~= 0
-    stretch(self, shape, "width", wide and math.max(0, w - 2 * node.posX) / math.abs(sx) or nil)
-    stretch(self, shape, "height", high and math.max(0, h - 2 * node.posY) / math.abs(sy) or nil)
+    shape:holdSize(self, "width", wide and math.max(0, w - 2 * node.posX) / math.abs(sx) or nil)
+    shape:holdSize(self, "height", high and math.max(0, h - 2 * node.posY) / math.abs(sy) or nil)
   end
   local bx, by, bw, bh = boxOf(node)
   bx, by, bw, bh = bx or 0, by or 0, bw or 0, bh or 0
@@ -193,9 +173,9 @@ end
 -- Gives the shape back the size that a stretch took.
 local function release(self)
   local shape = self.node.components.onlr.shape
-  if shape and self._set then
-    stretch(self, shape, "width", nil)
-    stretch(self, shape, "height", nil)
+  if shape then
+    shape:holdSize(self, "width", nil)
+    shape:holdSize(self, "height", nil)
   end
 end
 

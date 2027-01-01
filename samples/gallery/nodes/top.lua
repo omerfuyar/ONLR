@@ -11,7 +11,7 @@ return {
     },
     audio = {
       mixer = {
-        kinds = { { name = "music", volume = 1 }, { name = "effects", volume = 1 } },
+        kinds = { { name = "music", volume = 1, single = true }, { name = "effects", volume = 1 } },
       },
     },
     gallery = {

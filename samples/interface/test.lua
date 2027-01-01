@@ -68,6 +68,261 @@ function pad:getGamepadAxis(axis)
   return self[axis]
 end
 
+-- suit.layout's Fit: the node's shape as large as what it holds; and what scrolls: cut at the edge, by the wheel, a drag and the keys.
+local function lists()
+  local tree = onlr.tree
+  mouse.x, mouse.y = -100, -100
+  local panel = tree.newNode("Panel")
+  panel:setZ(20)
+  panel.posX, panel.posY = 20, 10
+  panel:addComponent("onlr.shape", { width = 90, height = 70 })
+  panel:addComponent("onlr.paint", { color = { 0, 0, 1, 1 } })
+  local shape = panel.components.onlr.shape --[[@as onlr.shape]]
+  local layout = panel:addComponent("suit.layout", { fit = true, gap = 4, padding = { x = 10, y = 6 } })
+  local function add(name, type, values, width, height)
+    local node = tree.newNode(name, panel)
+    node:addComponent("probe")
+    node:addComponent("onlr.shape", { width = width or 40, height = height or 20 })
+    return node, node:addComponent(type or "suit.button", values or { text = name })
+  end
+  local function size()
+    return { shape.width, shape.height }
+  end
+  check.frames(2)
+  check.equal(size(), { 90, 70 }, "an empty one keeps its own size")
+  local a = add("A")
+  check.frames(2)
+  check.equal(size(), { 60, 32 }, "the shape is as large as what it holds, and its padding")
+  local b = add("B", nil, nil, 50)
+  check.frames(2)
+  check.equal({ size(), a.components.suit.button._layoutW }, { { 70, 56 }, 50 }, "another makes it larger, and the narrow one is stretched")
+  b:setActive(false)
+  check.frames(2)
+  check.equal(size(), { 60, 32 }, "without it, it shrinks")
+  b:setActive(true)
+  layout.fit = false
+  check.frames(2)
+  check.equal({ size(), { layout:getScroll() } }, { { 90, 70 }, { 0, 0 } }, "without Fit, its own size")
+  layout.fit = true
+  shape.width = 120
+  check.frames(2)
+  layout:setEnabled(false)
+  check.equal(size(), { 120, 70 }, "a size that a script sets is its own")
+  shape.width = 90
+  layout:setEnabled(true)
+
+  -- an anchor that stretches a side keeps it, and one in the middle keeps the panel there as it grows
+  local anchor = panel:addComponent("onlr.anchor", { align = "stretch" })
+  panel.posX = 15
+  check.frames(2)
+  local wide, high = onlr.getScreenSize()
+  check.equal({ size(), a.components.suit.button._layoutW }, { { wide - 30, 56 }, wide - 50 }, "as wide as the screen, less the margins, and as high as it holds")
+  anchor.align, anchor.valign, panel.posX, panel.posY = "center", "middle", 0, 0
+  check.frames(2)
+  check.equal({ panel:toWorld(0, 0) }, { (wide - 70) / 2, (high - 56) / 2 }, "in the middle")
+  panel:removeComponent("onlr.anchor")
+  panel.posX, panel.posY = 20, 10
+  check.frames(2)
+
+  -- text goes on to the next line at the largest width, which makes it higher
+  local long = tree.newNode("Long", panel)
+  local label = long:addComponent("suit.label", { text = "a text that is much too long for one line of it" })
+  layout.largest = { x = 100, y = 0 }
+  check.frames(2)
+  check.equal({ shape.width, label._layoutW }, { 100, 80 }, "no wider than the largest")
+  check.ok(shape.height > 56 + 4 + 2 * love.graphics.getFont():getHeight(), "the text has more lines")
+  long:destroy()
+  layout.largest = { x = 0, y = 0 }
+
+  -- past the largest height, it is cut there, with a bar, and the wheel moves it
+  local rows = {}
+  for i = 1, 8 do
+    rows[i] = add("R" .. i, nil, nil, 50)
+  end
+  check.frames(2)
+  check.equal({ size(), { layout:getScroll() } }, { { 70, 12 + 10 * 20 + 9 * 4 }, { 0, 0 } }, "without a largest, as high as all")
+  layout.largest = { x = 0, y = 100 }
+  check.frames(2)
+  local most = 10 * 20 + 9 * 4 - 88
+  check.equal({ size(), { layout:getScroll() } }, { { 70, 100 }, { 0, most } }, "as high as the largest, and the rest scrolls")
+  local function blue(x, y)
+    local _, _, bl = rgb(x, y)
+    return bl == 255
+  end
+  check.equal({ blue(22, 108), blue(22, 112), blue(40, 112) }, { true, false, false }, "cut at its edge")
+  local br, bg = rgb(20 + 70 - 4, 10 + 6)
+  check.ok(br > 60 and bg > 60, "a bar at its side")
+  check.equal({ rgb(20 + 70 - 4, 10 + 90) }, { 0, 0, 255 }, "as long as what shows")
+  local function wheel(x, y)
+    love.event.push("wheelmoved", x, y)
+    check.frames(60)
+  end
+  wheel(0, -1)
+  check.equal({ layout:getScroll() }, { 0, most }, "the wheel elsewhere moves nothing")
+  mouse.x, mouse.y = 50, 50
+  check.frames(2)
+  wheel(0, -1)
+  check.equal({ layout:getScroll() }, { 48, most }, "a step of the wheel")
+  check.equal(a.posY, 6 - 48, "moves what it holds")
+  wheel(0, -20)
+  check.equal({ layout:getScroll() }, { most, most }, "to its end")
+  wheel(0, 20)
+  check.equal({ layout:getScroll() }, { 0, most }, "and back")
+
+  -- what is scrolled out of sight takes no click: R3 is at 10 + 6 + 4 * 24 = 112, under the panel's edge at 110
+  click(50, 118)
+  check.equal(rows[3].components.probe.told, {}, "a button past the edge is not there")
+  click(50, 20)
+  check.equal(a.components.probe.told, { "clicked" }, "one that shows is clicked")
+
+  -- a drag moves it, clicks nothing, and goes on a little when it is let go
+  local function drag(x1, y1, x2, y2, steps)
+    mouse.x, mouse.y = x1, y1
+    check.frames(2)
+    mouse.down = true
+    check.frames(2)
+    for i = 1, steps do
+      mouse.x, mouse.y = x1 + (x2 - x1) * i / steps, y1 + (y2 - y1) * i / steps
+      check.frames(1)
+    end
+  end
+  drag(50, 90, 50, 50, 20)
+  local at = layout:getScroll()
+  check.ok(at > 24 and at <= 40, "a drag goes with the pointer: " .. at)
+  check.frames(30)
+  mouse.down = false
+  check.frames(60)
+  check.ok(math.abs(layout:getScroll() - at) < 4, "one that rests before it ends stays there")
+  check.equal({ a.components.probe.told, rows[1].components.probe.told, rows[2].components.probe.told }, { { "clicked" }, {}, {} }, "and clicks nothing")
+  layout:setScroll(0)
+  drag(50, 90, 50, 50, 5)
+  at = layout:getScroll()
+  mouse.down = false
+  check.frames(90)
+  check.ok(layout:getScroll() > at + 20, "one that is let go as it moves goes on")
+  -- a tap, whose finger trembles, is a click
+  layout:setScroll(0)
+  drag(50, 20, 53, 23, 2)
+  mouse.down = false
+  check.frames(2)
+  check.equal({ a.components.probe.told, { layout:getScroll() } }, { { "clicked", "clicked" }, { 0, most } }, "a small move is no drag")
+
+  -- the bar: its mark is dragged, and a press beside it jumps there
+  drag(86, 20, 86, 30, 10)
+  at = layout:getScroll()
+  check.ok(at > 20 and at < 30, "ten pixels of the bar are more of the list: " .. at)
+  mouse.down = false
+  check.frames(30)
+  check.equal(layout:getScroll(), at, "where it is let go")
+  click(86, 104)
+  check.equal({ layout:getScroll() }, { most, most }, "a press at the bar's end")
+  layout:setScroll(0)
+
+  -- a slider keeps a drag along it, and gives back its value for a drag of the list
+  local volume, slider = add("Loud", "suit.slider", { value = 0 })
+  layout:scrollTo(volume)
+  check.frames(90)
+  check.equal({ layout:getScroll() }, { most + 24, most + 24 }, "scrollTo shows the node")
+  local told = volume.components.probe.told
+  drag(35, 94, 62, 95, 10)
+  check.ok(slider.value > 0.5, "a drag along a slider moves it: " .. slider.value)
+  mouse.x, mouse.y = 62, 60
+  check.frames(2)
+  check.ok(slider.value > 0.5 and slider.value < 0.9, "and only so far, also over another button: " .. slider.value)
+  mouse.down = false
+  check.frames(2)
+  slider.value = 0
+  drag(55, 94, 56, 114, 10)
+  check.equal({ slider.value, told[#told], layout:getScroll() < most + 24 }, { 0, 0, true }, "a drag of the list leaves it as it was")
+  mouse.down = false
+  check.frames(60)
+  volume:destroy()
+
+  -- the keys go to a button out of sight, and the list to it
+  layout:setScroll(0)
+  mouse.x, mouse.y = -100, -100
+  local focus = panel:addComponent("suit.focus", { wrap = false })
+  check.frames(2)
+  check.equal({ focus:getFocused().name, (layout:getScroll()) }, { "A", 0 }, "the first is chosen")
+  for _ = 1, 5 do
+    press("down")
+  end
+  check.frames(60)
+  check.equal({ focus:getFocused().name, (layout:getScroll()) }, { "R4", 6 * 20 + 5 * 4 - 88 }, "down to one that was out of sight")
+  for _ = 1, 5 do
+    press("up")
+  end
+  check.frames(60)
+  check.equal({ focus:getFocused().name, (layout:getScroll()) }, { "A", 0 }, "and back to the top")
+  -- one in a group of the list that is longer than what shows
+  local group = tree.newNode("Group", panel)
+  group:addComponent("suit.layout", { gap = 4 })
+  local last
+  for i = 1, 8 do
+    last = tree.newNode("G" .. i, group)
+    last:addComponent("onlr.shape", { width = 50, height = 20 })
+    last:addComponent("suit.button", { text = "G" .. i })
+  end
+  check.frames(2)
+  focus:setFocused(group:getChildren()[4])
+  check.frames(90)
+  check.equal((layout:getScroll()), 10 * 24 + 3 * 24 + 20 - 88, "a button of a group")
+  panel:removeComponent("suit.focus")
+  check.frames(2)
+  group:destroy()
+  check.frames(2)
+  check.equal({ layout:getScroll() }, { most, most }, "it does not stay past its end")
+
+  -- a shape of a fixed size: Scroll
+  layout.fit, layout.scroll = false, true
+  check.frames(2)
+  check.equal({ size(), { layout:getScroll() } }, { { 90, 70 }, { most, 10 * 24 - 4 - 58 } }, "its own size, and it scrolls")
+  layout.scroll = false
+  check.frames(2)
+  check.equal({ { layout:getScroll() }, a.posY }, { { 0, 0 }, 6 }, "without Scroll, all shows, past its edge")
+
+  -- each asks how large the one in it is by itself once in a frame: 20 of them, asked twice by each, would be a million
+  local chain = tree.newNode("Chain")
+  local inner = chain
+  for _ = 1, 20 do
+    inner:addComponent("suit.layout", { padding = { x = 1, y = 1 } })
+    inner = tree.newNode("In", inner)
+  end
+  inner:addComponent("onlr.shape", { width = 30, height = 10 })
+  inner:addComponent("suit.button", { text = "" })
+  check.frames(2)
+  check.equal({ chain.components.suit.layout:bounds() }, { 0, 0, 70, 50 }, "layouts deep in each other")
+  chain:destroy()
+
+  -- a row goes by the wheel, and one in a column takes it only while it has more that way
+  layout.scroll = true
+  local row = tree.newNode("Row", panel)
+  panel.components.onlr.shape.height = 100
+  row:setParent(panel, 1)
+  row:addComponent("onlr.shape", { width = 70, height = 20 })
+  local across = row:addComponent("suit.layout", { direction = "row", gap = 4, scroll = true })
+  for i = 1, 3 do
+    local node = tree.newNode("C" .. i, row)
+    node:addComponent("onlr.shape", { width = 40, height = 20 })
+    node:addComponent("suit.button", { text = "C" .. i })
+  end
+  check.frames(2)
+  check.equal({ across:getScroll() }, { 0, 3 * 44 - 4 - 70 }, "a row in a column")
+  mouse.x, mouse.y = 50, 25
+  check.frames(2)
+  wheel(1, 0)
+  check.equal({ (across:getScroll()), (layout:getScroll()) }, { 48, 0 }, "a sideways wheel moves the row")
+  wheel(0, -1)
+  check.equal({ (across:getScroll()), (layout:getScroll()) }, { 48, 48 }, "and the other one the column")
+
+  -- an error names a wrong node
+  local ok, err = pcall(layout.scrollTo, layout, panel)
+  check.ok(not ok and tostring(err):find("scrollTo takes a node that is under it", 1, true), "scrollTo says what it takes")
+  panel:destroy()
+  mouse.x, mouse.y = -100, -100
+  check.frames(2)
+end
+
 -- A menu of each widget, one under the other, that the keys go through (suit.focus).
 local function keys()
   local tree = onlr.tree
@@ -686,5 +941,6 @@ check.run(function()
   theme.Button = plain
   plain("Own", { id = "Own", font = love.graphics.getFont(), state = "normal" }, 0, 0, 20, 20)
 
+  lists()
   keys()
 end)
