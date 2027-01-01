@@ -196,9 +196,7 @@ function GamePanel:key(event)
   end
   local own = ownKeys[((event.shift and "shift+" or "") .. event.key):lower()]
   if own and not (event.ctrl or event.alt or event.super) then
-    if not held[place] then
-      ecs.service.get(own)()
-    end
+    ecs.service.get(own)()
     return
   end
   held[place] = event.key
@@ -298,7 +296,6 @@ function GamePanel:event(event)
   elseif kind == "pointerUnlocked" then
     self.locked = false
   elseif kind == "pointerLeave" then
-    self.pressed = nil
     if self.over then
       self.over = false
       tell("over", { on = false })

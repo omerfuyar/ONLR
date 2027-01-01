@@ -234,7 +234,10 @@ local function standWindow()
     elseif follows then
       width, height = room.width, room.height
     end
-    return set(width, height, given)
+    local done = set(width, height, given)
+    -- on Windows LÖVE may have made the window again, which shows
+    window.hide()
+    return done
   end
   function w.setMode(width, height, flags)
     return change(setMode, width, height, flags, true)
