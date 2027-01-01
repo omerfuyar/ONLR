@@ -13,6 +13,9 @@ local translator
 -- The function that gives the ids that the translator knows, each with its text, or nil.
 ---@type (fun(): table<string, string>)?
 local known
+-- The function that reloads the translator when a file changes on disk while the game plays, or nil.
+---@type (fun(path: string): boolean?, string?)?
+local reloader
 
 -- Each component with translated properties: by its property's name, the value of ids that it was given, and the value of texts
 -- that the engine set from them, to tell whether a script has set its own since.
@@ -135,11 +138,14 @@ end
 ---changes (DESIGN 7.4).
 ---@param fn (fun(id: string, ...): string?)?
 ---@param ids (fun(): table<string, string>)? gives the ids that fn knows, each with its text, which the editor offers
-function translate.set(fn, ids)
-  if fn ~= nil and type(fn) ~= "function" or ids ~= nil and type(ids) ~= "function" then
-    error("onlr.setTranslator takes a function, or nil, and a function that gives the ids that it knows, or nil", 2)
+---@param reload (fun(path: string): boolean?, string?)? called by the runner when a project file changes on disk (DESIGN 12.7); returns true if reloaded, false and an error if reloading failed, or nil if the file is not a translation file
+function translate.set(fn, ids, reload)
+  if fn ~= nil and type(fn) ~= "function"
+    or ids ~= nil and type(ids) ~= "function"
+    or reload ~= nil and type(reload) ~= "function" then
+    error("onlr.setTranslator takes functions (or nil) for translator, ids, and reload", 2)
   end
-  translator, known = fn, fn and ids or nil
+  translator, known, reloader = fn, fn and ids or nil, fn and reload or nil
   for c, props in pairs(given) do
     for name, g in pairs(props) do
       if same(c[name], g.shown) then
@@ -149,6 +155,18 @@ function translate.set(fn, ids)
       end
     end
   end
+end
+
+---Asks the registered translator to reload when a project file changes on disk while the game plays (DESIGN 7.4, 12.7).
+---Returns nil when no translator handles the file, true when it reloaded, or false and an error when reloading failed.
+---@param path string
+---@return boolean? ok
+---@return string? err
+function translate.reload(path)
+  if not reloader then
+    return nil
+  end
+  return reloader(path)
 end
 
 return translate

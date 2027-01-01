@@ -46,6 +46,10 @@ end
 ---@type table<string, string>
 data.texts = {}
 
+-- Called by data.read(path, true), which is onlr.readData, so the runner can note the tables that scripts hold (DESIGN 12.7).
+---@type (fun(path: string, value: table, text: string))?
+data.onRead = nil
+
 ---Runs a data file's text in its sandbox and gives the table it returns.
 ---@param text string the file's Lua
 ---@param path string its path, for the messages
@@ -82,7 +86,11 @@ function data.read(path, anyFormat)
     end
     text = assert(love.filesystem.read(path))
   end
-  return data.run(text, path, anyFormat)
+  local result = data.run(text, path, anyFormat)
+  if anyFormat and data.onRead then
+    data.onRead(path, result, text)
+  end
+  return result
 end
 
 local manifest
