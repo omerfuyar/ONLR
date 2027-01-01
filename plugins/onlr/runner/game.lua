@@ -151,7 +151,7 @@ local function values(asked)
       end
       list[#list + 1] = {
         n = n, file = node._from, path = node._path, name = node.name, posX = node.posX, posY = node.posY, rot = node.rot, sclX = node.sclX, sclY = node.sclY,
-        z = node._z, active = node._active, tags = node:getTags(), components = components, order = order,
+        z = node._z, active = node._active, tags = node:getTags(), components = components, order = order, anchor = treeview.anchored(node),
       }
     end
   end

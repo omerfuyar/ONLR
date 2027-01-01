@@ -129,25 +129,49 @@ local function vertices(self)
   return list
 end
 
+-- The filled shape's mesh as the shape is now, or nil for a polygon of fewer than 3 corners.
+---@return love.Mesh?
+function Shape:_filled()
+  if changed(self) then
+    local list = vertices(self)
+    local mesh = self._mesh
+    if list and mesh and mesh:getVertexCount() == #list then
+      mesh:setVertices(list)
+    else
+      self._mesh = list and love.graphics.newMesh(list, "fan", "dynamic") or nil
+      if mesh then
+        mesh:release()
+      end
+    end
+  end
+  return self._mesh
+end
+
+---Fills the shape with a picture, in the current graphics colour. On a rectangle, the picture's edge keeps its size while its middle grows
+---(onlr.slice); another shape shows the part of the stretched picture that is inside it, and a line has no inside.
+---@param image love.Texture
+---@param edge? number how many of the picture's pixels at each side keep their size
+function Shape:drawPicture(image, edge)
+  if self.kind == "rectangle" then
+    onlr.slice.draw(image, -self.origin.x, -self.origin.y, self.width, self.height, edge)
+  elseif self.kind ~= "line" then
+    local mesh = self:_filled()
+    if mesh then
+      mesh:setTexture(image)
+      love.graphics.draw(mesh)
+      mesh:setTexture()
+    end
+  end
+end
+
 ---Draw the shape using the current graphics colour and line width.
 ---@param mode "fill"|"line"
 function Shape:drawShape(mode)
   local kind = self.kind
   if mode == "fill" and kind ~= "line" and love.graphics.getShader() then
-    if changed(self) then
-      local list = vertices(self)
-      local mesh = self._mesh
-      if list and mesh and mesh:getVertexCount() == #list then
-        mesh:setVertices(list)
-      else
-        self._mesh = list and love.graphics.newMesh(list, "fan", "dynamic") or nil
-        if mesh then
-          mesh:release()
-        end
-      end
-    end
-    if self._mesh then
-      love.graphics.draw(self._mesh)
+    local mesh = self:_filled()
+    if mesh then
+      love.graphics.draw(mesh)
     end
     return
   end

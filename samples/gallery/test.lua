@@ -131,12 +131,23 @@ check.run(function()
       tree.find("Size"):send("changed", 50)
       check.equal(tree.find("Shown").components.onlr.shape.radius, 50, "the slider sizes the circle")
       tree.find("Field"):send("submitted", "Hi")
-      check.equal(tree.find("Shown").components.onlr.text.text, "Hi", "the field's text is shown")
-      local say = tree.find("Button").components.suit
-      check.equal(say.button.drawn[2].color.normal.bg, say.theme.normal.bg, "the button takes its node's theme")
+      check.equal(tree.find("Said").components.onlr.text.text, "Hi", "the field's text is shown")
+      local say = tree.find("Button").components.suit.button
+      check.equal(say.drawn[2].color.normal.image, actions.components.suit.theme.normal.image, "the button takes the picture of the theme above it")
+      -- the keys use the menu: its first widget that takes them is chosen, and Down goes to the next (DESIGN 11.13)
+      local focus = assert(tree.find("Menu")).components.suit.focus
+      check.equal(focus:getFocused(), sizeNode, "the slider is chosen first")
+      love.event.push("keypressed", "down", "down", false)
+      love.event.push("keyreleased", "down", "down")
+      check.frames(3)
+      check.equal(focus:getFocused(), tree.find("Visible"), "and Down goes to the checkbox")
+      -- the score and the hint stay at their sides of the screen, which is 640 by 360
+      local font = love.graphics.getFont()
+      check.equal({ tree.find("Score"):toWorld(0, 0) }, { 640 - 12 - font:getWidth("Score 120"), 64 }, "the anchored score")
+      check.equal({ tree.find("Hint"):toWorld(0, 0) }, { 120, 360 - 12 - font:getHeight() }, "the anchored hint")
       resetNode:send("clicked")
       check.equal(tree.find("Shown").components.onlr.shape.radius, 30, "Reset restores the circle")
-      check.equal(tree.find("Shown").components.onlr.text.text, "Type below", "and its text")
+      check.equal(tree.find("Said").components.onlr.text.text, "Type in the menu", "and its text")
     elseif root.name == "Text" then
       -- the box's first line typed to its [wait], which Space moves past, and the hint shows while it waits
       local line = assert(tree.find("Line"))

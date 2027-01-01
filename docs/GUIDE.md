@@ -364,6 +364,8 @@ return Hud
 
 3. Press `F5` to play—collecting coins increments the HUD counter.
 
+To keep the score at another side of the screen, whatever its size, add `onlr.anchor` to `Score` (6.6).
+
 ## 4. Scripts and graphs
 
 ### 4.1 Component types
@@ -475,6 +477,7 @@ Notes on property options:
 | Pause subtree             | `node:setPaused(true)`                                                                 |
 | Broadcast message         | `node:send("hit", 10)` (calls `hit(10)` on components that define it)                  |
 | Transform point to world  | `node:toWorld(0, 0)`                                                                   |
+| Size of the game's screen | `onlr.getScreenSize()`, and `onlr.getSafeArea()` without a phone's notch and corners   |
 
 **Tags** are words that mark a node, such as `enemy`. Add them in the Inspector's **Tags** row: `+` lists the tags your project uses, and **New tag** makes one named as you type. A click on a tag removes it. Filter by `#tag` in **Node hierarchy** or search by `#tag` in **Search** (`Ctrl+K`). An instance that changes its tags keeps its own list. To keep the tags that a script gave or took in a save, turn on **Tags** in the node's `onlr.saved`. Use tags to tell nodes apart in a script. A property with `pick = "tag"` lets you choose the tag in the Inspector, from the same list:
 
@@ -790,6 +793,37 @@ Keep the texts that players read in `languages/`, one file for each language, an
 
 A text that is no id shows as it is, so you can translate a game later. In a script, declare a property with `translate = true`, `onlr.property.string("menu.start", { translate = true })`, or call `onlr.translate("hud.stars", { count = 5 })` for a text with values. Set the component's `language` to change the language while the game runs. See `samples/language`.
 
+### 6.6 Menus and the interface
+
+**A side of the screen.** Put the node of a score, a button or a picture where you want it, and add `onlr.anchor`. Then choose the side that it keeps to in **Align** and **Valign**: the node stays where it is, and its **Position** counts from that side. A score 10 pixels from the right is 10 pixels from the right on every screen. Under a node with a size, such as a dialog's box, it counts from that box.
+
+- **stretch** makes the node's `onlr.shape` as wide or as high as the screen, with **Position** as the margin, such as for a bar across the top or a dark background behind a menu.
+- **Safe area** keeps the node clear of a phone's notch and rounded corners. Turn it off for a background.
+
+**A menu:**
+
+1. Make a node with an `onlr.shape`, as large as the menu, and add `suit.layout`. It puts the nodes under it in a column or a row.
+2. Add a node under it for each button, with `suit.button`, `suit.checkbox`, `suit.slider` or `suit.input`. A button in the menu's corner, out of the column, gets an `onlr.anchor`.
+3. Give a button's node a script with `clicked`:
+
+   ``` lua
+   local onlr = require("onlr")
+   ---@class play_button : onlr.Component
+   local PlayButton = {}
+
+   function PlayButton:clicked()
+     onlr.tree.loadRoot("nodes/level1.lua")
+   end
+
+   return PlayButton
+   ```
+
+4. Add `suit.focus` to the menu's node for players without a mouse. The arrow keys or a gamepad go from button to button, and `Enter`, `Space` or **A** presses the chosen one. Buttons outside a `suit.focus`, such as a pause button beside your running game, take no keys. A script on the menu's node can play a sound in `focused(node)`, which is called when another button is chosen.
+
+**Your own look:** `suit.theme` on the menu's node gives every widget under it your colors, or your pictures: an **Image** for **Normal**, **Hovered** and **Active**, where one that you leave out uses the one before. **Edge** is how many pixels at a picture's sides keep their size, so its corners stay sharp on a button of any size. `onlr.paint` has an **Image** and an **Edge** too, for the box of a menu or a dialog.
+
+See the **Interface** room in `samples/gallery`.
+
 ## 7. Packages
 
 Packages wrap LÖVE libraries as components (DESIGN 11.2):
@@ -809,7 +843,7 @@ Packages wrap LÖVE libraries as components (DESIGN 11.2):
 | `shadows`      | 2D dynamic lighting, shadows & normal maps | `shadows.caster`, `shadows.light`, `shadows.normal`, `shadows.particles`, `shadows.world`                                               |
 | `smiti18n`     | Localization from `languages/*.lua` (live-reloads on edit) | `smiti18n.language`                                                                                                                      |
 | `statemachine` | State machines, drawn as a diagram (4.6)  | `statemachine.machine`                                                                                                                   |
-| `suit`         | In-game UI widgets and layouts            | `suit.button`, `suit.checkbox`, `suit.imagebutton`, `suit.input`, `suit.label`, `suit.layout`, `suit.slider`, `suit.theme`              |
+| `suit`         | In-game UI widgets and layouts            | `suit.button`, `suit.checkbox`, `suit.focus`, `suit.imagebutton`, `suit.input`, `suit.label`, `suit.layout`, `suit.slider`, `suit.theme` (6.6) |
 | `tick`         | Node-scoped timers                        | `tick.timers`                                                                                                                            |
 
 > **bump or physics?** Use `bump` for simple grid or box games (platformers, top-down) where you move nodes yourself and want sliding, bouncing, or overlap checks without rotation. Use `physics` when you want gravity, rotation, slopes, forces, friction, or joints simulated by Box2D. Do not put `bump.body` and `physics.body` on the same node.
@@ -911,6 +945,7 @@ If your `main.lua` sets its own `love.errorhandler`, call `onlr.errors.explain(m
 
 ## Glossary
 
+- **Anchor:** The component `onlr.anchor`, which keeps a node at a side of the screen or of the box that it is in.
 - **Asset:** Project media file (image, sound, font).
 - **Base:** Source node file inherited by an instance.
 - **Build:** Standalone exported game bundled with LÖVE for a target OS.

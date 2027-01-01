@@ -11,9 +11,19 @@ local widget = require("suit.widget")
 ---@field justify "start"|"center"|"end"
 ---@field _layoutW number? width override from an enclosing suit.layout when stretching
 ---@field _layoutH number? height override from an enclosing suit.layout when stretching
----@field private _bounds number[]? computed { x, y, w, h } in local space
----@field private _managed table<onlr.Node, boolean>? children that currently have stretch overrides from this layout
+---@field _bounds number[]? computed { x, y, w, h } in local space
+---@field _size number[]? the same, of the last time that it was measured, which may be for another size than it gets
+---@field _items suit.LayoutItem[]? the children that it arranges, kept so a frame makes no table for each
+---@field _managed table<onlr.Node, number>? the children that have stretch overrides from this layout, each with its size across
 local Layout = {}
+
+---A child as its layout arranges it: the rectangle that it takes, from its place, in the layout's space.
+---@class suit.LayoutItem
+---@field node onlr.Node
+---@field minX number
+---@field minY number
+---@field w number
+---@field h number
 
 Layout.description = "Arranges direct child nodes in a column or row, sizing them to this node's onlr.shape when stretched."
 
@@ -42,152 +52,166 @@ local function containerRect(self)
   return x, y, w, h
 end
 
--- Returns an enabled suit.layout on child (if any) and all enabled suit widgets on child.
-local function suitOn(child)
-  local own = rawget(child.components, "suit")
-  if not own then
-    return nil, nil
-  end
-  local sub = rawget(own, "layout")
-  if sub and not sub:isEnabled() then
-    sub = nil
-  end
-  local widgets
-  for _, comp in pairs(own) do
-    if type(comp) == "table" and comp._isSuitWidget and comp:isEnabled() then
-      widgets = widgets or {}
-      widgets[#widgets + 1] = comp
-    end
-  end
-  return sub, widgets
+-- The suit.layout of a node that runs, or nil.
+---@param node onlr.Node
+---@return suit.layout?
+local function layoutOn(node)
+  local own = rawget(node.components, "suit")
+  local layout = own and rawget(own, "layout")
+  return layout and layout:isEnabled() and layout or nil
 end
 
--- Clears stretch overrides on every suit widget and suit.layout of child.
-local function clearStretch(child)
+-- Whether a layout arranges a child: one that is there, and has no onlr.anchor of its own, by which a button to close the menu stands in
+-- its corner, out of the row.
+---@param child onlr.Node
+---@return boolean
+local function isArranged(child)
+  local anchor = child.components.onlr.anchor
+  return child:isActive() and not child:isDestroyed() and not (anchor and anchor:isEnabled())
+end
+
+-- Gives a width and a height, in a child's own space, to its suit.layout and its widgets, each nil for their own.
+---@param child onlr.Node
+---@param w number?
+---@param h number?
+local function stretch(child, w, h)
   if child:isDestroyed() then
     return
   end
-  local own = rawget(child.components, "suit")
-  if not own then
-    return
-  end
-  for _, comp in pairs(own) do
-    if type(comp) == "table" and (comp._isSuitWidget or comp == rawget(own, "layout")) then
-      comp._layoutW, comp._layoutH = nil, nil
+  for name, comp in pairs(rawget(child.components, "suit") or {}) do
+    if type(comp) == "table" and (comp._isSuitWidget or name == "layout") then
+      if comp:isEnabled() then
+        comp._layoutW, comp._layoutH = w, h
+      else
+        comp._layoutW, comp._layoutH = nil, nil
+      end
     end
   end
 end
 
--- Applies stretch overrides (in child's local space) to child's enabled suit.layout and suit widgets.
-local function applyStretch(child, w, h)
-  local sub, widgets = suitOn(child)
-  local changed = false
-  if sub and (sub._layoutW ~= w or sub._layoutH ~= h) then
-    sub._layoutW, sub._layoutH = w, h
-    changed = true
+-- The rectangle around what boxes adds to it, as its left, top, right and bottom.
+local x1, y1, x2, y2
+
+local function add(x, y, w, h)
+  if x and y and w and h then
+    x1, y1 = math.min(x1 or x, x), math.min(y1 or y, y)
+    x2, y2 = math.max(x2 or x + w, x + w), math.max(y2 or y + h, y + h)
   end
-  if widgets then
-    for _, comp in ipairs(widgets) do
-      if comp._layoutW ~= w or comp._layoutH ~= h then
-        comp._layoutW, comp._layoutH = w, h
-        changed = true
+end
+
+-- Calls fn with each component of a node that runs, in the tables of its types' names. A table of names has no node, and raises an error when
+-- it is asked for one, as it knows no type of that name.
+---@param node onlr.Node
+---@param tbl table the node's components, or a table in them
+---@param fn fun(component: table)
+local function eachOn(node, tbl, fn)
+  for _, v in pairs(tbl) do
+    if type(v) == "table" and rawget(v, "node") == node then
+      if v:isEnabled() then
+        fn(v)
       end
+    elseif type(v) == "table" then
+      eachOn(node, v, fn)
     end
   end
+end
+
+local function addBounds(component)
+  if component.bounds then
+    local ok, x, y, w, h = pcall(component.bounds, component)
+    if ok then
+      add(x, y, w, h)
+    end
+  end
+end
+
+-- Measures a child: the rectangle that it takes from its place, in the layout's space, by its scale. A child with a suit.layout is arranged
+-- too, which says whether something of it changed.
+---@param item suit.LayoutItem
+---@param shown boolean?
+---@param sizing boolean?
+---@return boolean changed
+local function measure(item, shown, sizing)
+  local child = item.node
+  local changed = false
+  local sub = layoutOn(child)
+  if sub then
+    changed = sub:_place(shown, sizing)
+    local size = sub._size or {}
+    x1, y1, x2, y2 = nil, nil, nil, nil
+    add(size[1], size[2], size[3], size[4])
+  else
+    x1, y1, x2, y2 = nil, nil, nil, nil
+    local isWidget = false
+    for _, comp in pairs(rawget(child.components, "suit") or {}) do
+      if type(comp) == "table" and comp._isSuitWidget and comp:isEnabled() then
+        isWidget = true
+        add(widget.measure(comp))
+      end
+    end
+    if not isWidget then
+      eachOn(child, child.components, addBounds)
+    end
+  end
+  local left, top, right, bottom = x1 or 0, y1 or 0, x2 or 0, y2 or 0
+  local sx, sy = child.sclX, child.sclY
+  item.minX, item.minY = math.min(left * sx, right * sx), math.min(top * sy, bottom * sy)
+  item.w, item.h = math.abs((right - left) * sx), math.abs((bottom - top) * sy)
   return changed
 end
 
--- Walks a node's components table to union every enabled component's bounds() for non-SUIT children.
-local function genericBounds(node)
-  local x1, y1, x2, y2
-  local function walk(tbl)
-    for _, v in pairs(tbl) do
-      if type(v) == "table" then
-        if v.node == node then
-          if v:isEnabled() and v.bounds then
-            local ok, x, y, w, h = pcall(v.bounds, v)
-            if ok and type(x) == "number" and type(h) == "number" then
-              x1, y1 = math.min(x1 or x, x), math.min(y1 or y, y)
-              x2, y2 = math.max(x2 or (x + w), x + w), math.max(y2 or (y + h), y + h)
-            end
-          end
-        else
-          walk(v)
-        end
-      end
-    end
-  end
-  walk(node.components)
-  if x1 then
-    return x1, y1, x2 - x1, y2 - y1
-  end
-  return 0, 0, 0, 0
+-- Whether a component moves a node now in the node view, as a chosen flux.tweens does, which the node's slot would hide (DESIGN 6.5).
+local moves = false
+local function addMove(component)
+  moves = moves or type(component.movesNode) == "function" and component:movesNode() == true
 end
 
--- Measures a direct child in its parent's local space (accounting for child's local bounds origin and scale).
-local function measureChild(child)
-  local bx, by, bw, bh
-  local sub, widgets = suitOn(child)
-  if sub then
-    sub:arrange()
-    local b = sub._bounds
-    if b then
-      bx, by, bw, bh = b[1], b[2], b[3], b[4]
-    end
-  elseif widgets then
-    local x1, y1, x2, y2
-    for _, comp in ipairs(widgets) do
-      local x, y, w, h = widget.measure(comp)
-      if x and y and w and h then
-        x1, y1 = math.min(x1 or x, x), math.min(y1 or y, y)
-        x2, y2 = math.max(x2 or (x + w), x + w), math.max(y2 or (y + h), y + h)
-      end
-    end
-    if x1 then
-      bx, by, bw, bh = x1, y1, x2 - x1, y2 - y1
-    end
-  else
-    bx, by, bw, bh = genericBounds(child)
-  end
-  bx, by, bw, bh = bx or 0, by or 0, bw or 0, bh or 0
-  local sx, sy = child.sclX, child.sclY
-  local minX = math.min(bx * sx, (bx + bw) * sx)
-  local minY = math.min(by * sy, (by + bh) * sy)
-  return {
-    node = child,
-    minX = minX,
-    minY = minY,
-    w = math.abs(bw * sx),
-    h = math.abs(bh * sy),
-  }
+---@param node onlr.Node
+---@return boolean
+local function isMoved(node)
+  moves = false
+  eachOn(node, node.components, addMove)
+  return moves
 end
 
 ---Arranges all active direct children of this node right now and updates the layout's computed rectangle.
 function Layout:arrange()
+  self:_place()
+end
+
+-- Arranges the children. Returns whether one of them, or of those that they arrange, has another place or another size than before.
+---@param shown boolean? for the node view, where a child that a component moves now is left where it is
+---@param sizing boolean? only work out how large the layout is, as it is before the layout above it gives it a size
+---@return boolean
+function Layout:_place(shown, sizing)
   local isRow = self.direction == "row"
   local gap = math.max(0, self.gap or 0)
   local padX, padY = self.padding.x, self.padding.y
   local cx, cy, cw, ch = containerRect(self)
+  local changed = false
 
-  local children = self.node:getChildren()
-  local active, activeSet = {}, {}
-  for _, child in ipairs(children) do
-    if not child:isDestroyed() and child:isActive() then
-      active[#active + 1] = child
-      activeSet[child] = true
+  local items, managed = self._items or {}, self._managed or {}
+  self._items, self._managed = items, managed
+  local count = 0
+  for _, child in ipairs(self.node:getChildren()) do
+    if isArranged(child) then
+      count = count + 1
+      local item = items[count] or {}
+      items[count], item.node = item, child
     end
   end
-  -- Clear stretch overrides on any child that was deactivated or reparented away.
-  if self._managed then
-    for child in pairs(self._managed) do
-      if not activeSet[child] then
-        clearStretch(child)
-      end
+  for i = #items, count + 1, -1 do
+    items[i] = nil
+  end
+  -- a child that was turned off, moved away or anchored gets its own size back
+  for child in pairs(managed) do
+    if not sizing and (child:getParent() ~= self.node or not isArranged(child)) then
+      stretch(child, nil, nil)
+      managed[child] = nil
+      changed = true
     end
   end
 
-  local managed = {}
-  local items = {}
   local containerCross, containerMain
   if isRow then
     containerCross, containerMain = ch, cw
@@ -195,55 +219,33 @@ function Layout:arrange()
     containerCross, containerMain = cw, ch
   end
   local crossPad = isRow and padY or padX
-  local crossInner
+  local crossInner = containerCross and math.max(0, containerCross - 2 * crossPad)
 
-  if self.align == "stretch" and containerCross then
-    crossInner = math.max(0, containerCross - 2 * crossPad)
-    for _, child in ipairs(active) do
+  local stretched = self.align == "stretch"
+  if not stretched or not crossInner then
+    -- as large as the children are by themselves, so the widest says how wide the others are stretched
+    local widest = 0
+    for _, item in ipairs(items) do
+      stretch(item.node, nil, nil)
+      changed = measure(item, shown, sizing or stretched) or changed
+      widest = math.max(widest, isRow and item.h or item.w)
+    end
+    crossInner = crossInner or widest
+  end
+  for _, item in ipairs(items) do
+    local child = item.node
+    local across
+    if stretched then
       local scale = math.abs(isRow and child.sclY or child.sclX)
-      local localCross = scale > 0 and crossInner / scale or crossInner
-      if isRow then
-        applyStretch(child, nil, localCross)
-      else
-        applyStretch(child, localCross, nil)
-      end
-      managed[child] = true
-      items[#items + 1] = measureChild(child)
+      across = scale > 0 and crossInner / scale or crossInner
+      stretch(child, not isRow and across or nil, isRow and across or nil)
+      changed = measure(item, shown, sizing) or changed
     end
-  else
-    local maxCross = 0
-    for _, child in ipairs(active) do
-      clearStretch(child)
-      local item = measureChild(child)
-      items[#items + 1] = item
-      local cross = isRow and item.h or item.w
-      if cross > maxCross then
-        maxCross = cross
-      end
-    end
-    if self.align == "stretch" then
-      crossInner = maxCross
-      for i, item in ipairs(items) do
-        local child = item.node
-        local scale = math.abs(isRow and child.sclY or child.sclX)
-        local localCross = scale > 0 and crossInner / scale or crossInner
-        local changed
-        if isRow then
-          changed = applyStretch(child, nil, localCross)
-        else
-          changed = applyStretch(child, localCross, nil)
-        end
-        managed[child] = true
-        if changed then
-          items[i] = measureChild(child)
-        end
-      end
-    else
-      crossInner = containerCross and math.max(0, containerCross - 2 * crossPad) or maxCross
+    if not sizing and managed[child] ~= across then
+      managed[child] = across
+      changed = true
     end
   end
-
-  self._managed = next(managed) and managed or nil
 
   local totalMain = gap * math.max(0, #items - 1)
   for _, item in ipairs(items) do
@@ -278,41 +280,63 @@ function Layout:arrange()
       slotX = cx + padX + crossOffset
       slotY = cy + padY + mainOffset + cursor
     end
-    item.node.posX = slotX - item.minX
-    item.node.posY = slotY - item.minY
+    local node = item.node
+    local posX, posY = slotX - item.minX, slotY - item.minY
+    if not sizing and (node.posX ~= posX or node.posY ~= posY) and not (shown and isMoved(node)) then
+      node.posX, node.posY = posX, posY
+      changed = true
+    end
     cursor = cursor + itemMain + gap
   end
 
   local finalW = cw or (isRow and (totalMain + 2 * padX) or (crossInner + 2 * padX))
   local finalH = ch or (isRow and (crossInner + 2 * padY) or (totalMain + 2 * padY))
-  self._bounds = { cx, cy, finalW, finalH }
+  local size = self._size or {}
+  self._size = size
+  size[1], size[2], size[3], size[4] = cx, cy, finalW, finalH
+  if sizing then
+    return false
+  end
+  local b = self._bounds or {}
+  self._bounds = b
+  for i = 1, 4 do
+    changed = changed or b[i] ~= size[i]
+    b[i] = size[i]
+  end
+  return changed
+end
+
+-- Whether the layout above this one arranges it, with its own children, in the same frame.
+local function isNested(self)
+  local parent = self.node:getParent()
+  return parent ~= nil and layoutOn(parent) ~= nil and isArranged(self.node)
 end
 
 function Layout:start()
-  self:arrange()
+  self:_place()
 end
 
 function Layout:update()
-  self:arrange()
+  if not isNested(self) then
+    self:_place()
+  end
 end
 
 function Layout:disable()
-  if self._managed then
-    for child in pairs(self._managed) do
-      clearStretch(child)
-    end
-    self._managed = nil
+  for child in pairs(self._managed or {}) do
+    stretch(child, nil, nil)
   end
-  self._bounds = nil
+  self._managed, self._bounds = nil, nil
 end
 
 function Layout:loadEditor()
-  self:arrange()
+  self:_place()
 end
 
--- Runs before children draw in the node view so toggling a child's active flag re-arranges before children draw.
+-- Arranges its children before they draw in the node view, as anything of them may have changed. It tells the node view when one moved,
+-- so those beside the one that was edited show where they are (DESIGN 6.5).
 function Layout:drawEditor()
-  self:arrange()
+  return not isNested(self) and self:_place(true)
 end
 
 function Layout:bounds()
@@ -324,7 +348,7 @@ function Layout:bounds()
     end
   end
   if not self._bounds then
-    self:arrange()
+    self:_place()
   end
   local b = self._bounds
   if b and (b[3] > 0 or b[4] > 0) then

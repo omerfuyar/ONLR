@@ -6,6 +6,7 @@ local runners = require("runners")
 local tile = require("tile")
 local changes = require("runningchanges")
 local viewicons = require("nodeviewicons")
+local anchors = require("anchors")
 
 local tools = {}
 
@@ -87,6 +88,23 @@ end
 function tools.placedOf(self, path)
   local node = not self.live and self.file and project.tree(self.file).index[path] or nil
   return not (node and node.broken) and self.byPath[path] or nil
+end
+
+---A node of the view: its file's, or what the running game sent of it, which comes for the chosen ones alone; nil for none, and for an
+---instance whose base does not load, which the tools leave as it is (DESIGN 13.6).
+---@param self onlr.editor.View
+---@param path string
+---@return table?
+function tools.nodeOf(self, path)
+  if not self.live then
+    local node = project.tree(self.file).index[path]
+    return node and not node.broken and node or nil
+  end
+  for _, node in ipairs(runners.running.values or {}) do
+    if tostring(node.n) == path then
+      return node
+    end
+  end
 end
 
 -- The rectangle in the world that holds every chosen node, their bounds' corners or their places, as left, top, right and bottom; nothing
@@ -285,6 +303,7 @@ function tools.startToolDrag(self, sx, sy, axis)
     end
     if node and placed and not carried then
       nodes[#nodes + 1] = {
+        sides = anchors.sidesOf(tools.nodeOf(self, path), self.live), box = anchors.boxOf(placed),
         path = path, n = self.live and tonumber(path) or nil, posX = node.posX, posY = node.posY, rot = node.rot, sclX = node.sclX, sclY = node.sclY,
         parentPlace = parent and parent.place or tools.IDENTITY, originX = placed.place[5], originY = placed.place[6],
       }
@@ -397,6 +416,9 @@ function tools.toolDrag(self, sx, sy, ctrl, shift)
       fields.posX, fields.posY = tools.snap(n.posX + moveX, ctrl, "x"), tools.snap(n.posY + moveY, ctrl, "y")
     elseif offX ~= 0 or offY ~= 0 then
       fields.posX, fields.posY = n.posX + moveX, n.posY + moveY
+    end
+    if d.tool ~= "move" then
+      anchors.hold(n, fields)
     end
     d.fields[n.path] = fields
     if self.live then

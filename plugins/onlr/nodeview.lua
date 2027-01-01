@@ -1298,6 +1298,16 @@ function part.showValues(file, typeName, name, value)
   end
 end
 
+---What a node view has of a node of a node file, as the preview sent it (runner/treeview.lua); nil while no view shows the file, or before the
+---preview answered.
+---@param file string
+---@param path string
+---@return table?
+function part.placed(file, path)
+  local view = viewOf(file)
+  return view and not view.live and view.byPath[path] or nil
+end
+
 ---Goes to the node that holds a graph being edited (DESIGN 13.9), or a grid (13.10): the node views with a dropdown of the kind, the
 ---Script workspace's or the Tile workspace's, show the node's
 ---file, following the Node workspace when it shows it, and frames the node when its bounds come; the node is chosen, so the inspector
