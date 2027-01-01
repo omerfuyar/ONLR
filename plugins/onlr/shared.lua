@@ -264,6 +264,7 @@ local PANELS = {
   showSheet = { "onlr.sheet", "the Sheet panel, of the image that the chosen node's animations cut into frames" },
   showFrames = { "onlr.frames", "the Frames panel, of the chosen node's animations in time" },
   showScreens = { "onlr.screens", "the Screens panel, of the node file on several screens" },
+  showParts = { "onlr.parts", "the Parts panel, of the packages' ready nodes, such as a button" },
   showPackages = { "onlr.packages", "the Packages panel, of the project's packages" },
 }
 shared.functions = {

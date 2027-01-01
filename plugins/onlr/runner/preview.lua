@@ -346,6 +346,7 @@ local function answer(name)
     icon = info.icon,
     states = info.states,
     animations = info.animations,
+    holds = info.holds,
     properties = properties,
     needs = info.needs,
     conflicts = info.conflicts,

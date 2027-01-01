@@ -663,9 +663,13 @@ local function conflictsOf(node, typeName)
   return out
 end
 
--- Adds typeName (and its node-level needs) to one node inside an active edit, recording added and extra types.
-local function addComponentToNode(node, typeName, added, seenAdded, extra, listed)
-  local function add(name, seen)
+-- Adds components, and those that they need on their node, to nodes, inside an edit (DESIGN 6.6).
+---@param nodes onlr.editor.Node[]
+---@param typeNames string[]
+---@return string[] added the types that came in, those that were needed too
+local function addTypes(nodes, typeNames)
+  local added, listed = {}, {}
+  local function add(node, name, seen)
     if seen[name] then
       return
     end
@@ -679,23 +683,46 @@ local function addComponentToNode(node, typeName, added, seenAdded, extra, liste
           has = has or node.components[one] ~= nil
         end
         if not has or #names == 1 then
-          add(names[1], seen)
+          add(node, names[1], seen)
         end
       end
     end
     if not node.components[name] then
       resolve.component(target(node, true), name, true)
-      if not seenAdded[name] then
-        seenAdded[name] = true
-        added[#added + 1] = name
-      end
-      if name ~= typeName and not listed[name] then
+      if not listed[name] then
         listed[name] = true
-        extra[#extra + 1] = name
+        added[#added + 1] = name
       end
     end
   end
-  add(typeName, {})
+  for _, node in ipairs(nodes) do
+    for _, typeName in ipairs(typeNames) do
+      add(node, typeName, {})
+    end
+  end
+  return added
+end
+
+-- Says in the console what the editor added on its own, for the components that were asked for (DESIGN 6.6, 13.6).
+---@param typeNames string[] what was asked for
+---@param added string[] what came in
+local function sayNeeded(typeNames, added)
+  local asked, needed = {}, {}
+  for _, name in ipairs(typeNames) do
+    asked[name] = true
+  end
+  for _, name in ipairs(added) do
+    needed[#needed + 1] = not asked[name] and name or nil
+  end
+  if #needed > 0 then
+    cache.say(("Added %s with %s, which %s %s."):format(table.concat(needed, ", "), #typeNames == 1 and typeNames[1] or "them",
+      #typeNames == 1 and "needs" or "need", #needed > 1 and "them" or "it"))
+  end
+end
+
+-- What the history names a change that adds components.
+local function addLabel(typeNames)
+  return #typeNames == 1 and "Add " .. typeNames[1] or ("Add %d components"):format(#typeNames)
 end
 
 -- Adds one or more components (and their node-level needs) to nodes as one atomic history record (DESIGN 6.6, 13.4).
@@ -707,35 +734,16 @@ local function addComponents(file, paths, typeNames, before)
   if #typeNames == 0 then
     return false, {}
   end
-  local label = #typeNames == 1 and ("Add " .. typeNames[1]) or ("Add %d components"):format(#typeNames)
-  local extra, listed = {}, {}
-  local added, seenAdded = {}, {}
-  local requested = {}
-  for _, name in ipairs(typeNames) do
-    requested[name] = true
-  end
-  local changed = edit(label, function(touch, _, make)
+  local added = {}
+  local changed = edit(addLabel(typeNames), function(touch, _, make)
     touch(file)
     if before and not before(make) then
       return
     end
-    for _, node in ipairs(changeable(file, paths)) do
-      for _, typeName in ipairs(typeNames) do
-        addComponentToNode(node, typeName, added, seenAdded, extra, listed)
-      end
-    end
+    added = addTypes(changeable(file, paths), typeNames)
   end)
-  -- filter out any type that was itself requested from the auto-added extras notice
-  local auto = {}
-  for _, name in ipairs(extra) do
-    if not requested[name] then
-      auto[#auto + 1] = name
-    end
-  end
-  -- what the editor adds on its own, it says in the console (DESIGN 6.6, 13.6)
-  if changed and #auto > 0 then
-    local who = #typeNames == 1 and typeNames[1] or "them"
-    cache.say(("Added %s with %s, which needs %s."):format(table.concat(auto, ", "), who, #auto > 1 and "them" or "it"))
+  if changed then
+    sayNeeded(typeNames, added)
   end
   return changed, added
 end
@@ -905,9 +913,123 @@ local function childrenOf(parent)
   return t.children
 end
 
+-- Puts an entry into a parent's own list of children: at a place, which counts that list alone, or at its end.
+local function putIn(parent, entry, index)
+  local to = childrenOf(parent)
+  table.insert(to, index and math.max(1, math.min(index, #to + 1)) or #to + 1, entry)
+end
+
+---Whether a node takes what is put on it (DESIGN 6.5): true for one with a component that arranges the nodes under it, such as suit.layout,
+---false for one that is whole by itself, such as a button, and nil for any other, so far as the preview answered of its types.
+---@param node onlr.editor.Node
+---@return boolean?
+local function holds(node)
+  local says
+  for name, component in pairs(node.components) do
+    local info = cache.P and cache.P.types[name]
+    if info and info.holds and component.values.enabled ~= false then
+      return true
+    elseif info and info.holds == false then
+      says = false
+    end
+  end
+  return says
+end
+
+-- Whether a child is written in its parent's own list of children: one of the file's own, or an instance's first node. The children of a
+-- base come first, and stay where they are.
+---@param child onlr.editor.Node
+---@return boolean
+local function written(child)
+  return child.own or (child.holder ~= nil and child.path == child.holder.id)
+end
+
+---The place beside a node among those that its parent's own list writes, as moveNodes and addNode take it.
+---@param node onlr.editor.Node
+---@param after boolean? after it, in place of before it
+---@param moving table<string, true>? the paths of nodes that move there, which leave their places first
+---@return integer
+local function placeBeside(node, after, moving)
+  local index = 1
+  for _, child in ipairs(node.parent.children) do
+    if child == node then
+      return after and written(child) and index + 1 or index
+    elseif written(child) and not (moving and moving[child.path]) then
+      index = index + 1
+    end
+  end
+  return index
+end
+
+local ANCHOR = "onlr.anchor"
+
+---Takes the onlr.anchor out of an entry that goes under a node that arranges what is under it, which would pass an anchored node over (DESIGN
+---10, 11.13): what is put into a row lines up in it. One that an instance has of its base is turned off.
+---@param parent onlr.editor.Node
+---@param entry table
+---@return boolean? changed
+local function unanchor(parent, entry)
+  if not holds(parent) then
+    return nil
+  end
+  local own = entry
+  if type(entry.instance) == "table" then
+    local base = type(entry.instance.base) == "string" and getFile(entry.instance.base)
+    local first = base and base.data and base.data.id
+    local there = first and tree(entry.instance.base).first
+    if not first or not there then
+      return nil
+    end
+    local changes = entry.instance.changes or {}
+    own = changes[first] or {}
+    local values, of = resolve.component(own, ANCHOR), there.components[ANCHOR]
+    if of then
+      local on = of.values.enabled
+      if values and values.enabled ~= nil then
+        on = values.enabled
+      end
+      if on == false then
+        return nil
+      end
+      resolve.component(own, ANCHOR, true).enabled = false
+      changes[first], entry.instance.changes = own, changes
+      return true
+    end
+  end
+  if not resolve.component(own, ANCHOR) then
+    return nil
+  end
+  resolve.dropComponent(own, ANCHOR)
+  return true
+end
+
+-- Says in the console that nodes lost their anchors as they went under one that arranges them, as the editor says what it does by itself
+-- (DESIGN 13.6).
+---@param parent onlr.editor.Node
+---@param names string[] the nodes'
+local function sayUnanchored(parent, names)
+  if names[1] then
+    cache.say(#names == 1 and ("%s arranges %s now, so its onlr.anchor is off."):format(parent.name, names[1])
+      or ("%s arranges %d nodes now, so their onlr.anchor is off."):format(parent.name, #names))
+  end
+end
+
+-- Gives a new entry and those under it ids of their own, and a name.
+---@param entry table
+---@param taken table<string, true> the ids of the file, which the new ones join
+local function complete(entry, taken)
+  entry.id = format.newId(taken)
+  taken[entry.id] = true
+  entry.name = entry.name or (not entry.instance and "Node" or nil)
+  for _, child in ipairs(entry.children or {}) do
+    complete(child, taken)
+  end
+end
+
+---@param index integer? its place among the nodes that the parent's own list writes; nil for the end
 ---@return string? id the new node's id
 ---@return string? message why there is none
-local function addNode(file, parentPath, entry)
+local function addNode(file, parentPath, entry, index)
   local id
   local parent = parentAt(file, parentPath)
   local message = closed(parent)
@@ -917,133 +1039,95 @@ local function addNode(file, parentPath, entry)
   edit("Add a node", function(touch)
     local data = touch(file)
     entry = format.copy(entry or {})
-    local taken = ids(data)
-    local function complete(e) -- the node and its children get ids of their own, and a name
-      e.id = format.newId(taken)
-      taken[e.id] = true
-      e.name = e.name or (not e.instance and "Node" or nil)
-      for _, child in ipairs(e.children or {}) do
-        complete(child)
-      end
-    end
-    complete(entry)
+    complete(entry, ids(data))
     id = entry.id
-    table.insert(childrenOf(parent), entry)
+    putIn(parent, entry, index)
   end)
   return id
 end
 
----@return string? id the instance's id
----@return string? message
-local function addInstance(file, parentPath, base, x, y)
+-- The entry of an instance of a node file, which stands at a place of the node that it goes under, where its base has it or not.
+---@param file string the node file that it goes into
+---@param base string
+---@param x number?
+---@param y number?
+---@return table? entry
+---@return string? message why it cannot go there
+---@return string name the base's first node's
+local function instanceEntry(file, base, x, y)
   local made = resolve.tree(base, source)
   if made.error then
-    return nil, made.error
+    return nil, made.error, base
   elseif made.files[file] then
-    return nil, "A node file cannot hold itself."
+    return nil, "A node file cannot hold itself.", base
   end
-  local first = getFile(base).data.id
   local change = {}
-  if x and x ~= made.first.posX then
-    change.posX = x
-  end
-  if y and y ~= made.first.posY then
-    change.posY = y
-  end
-  return addNode(file, parentPath, { instance = { base = base, changes = next(change) and { [first] = change } or nil } })
+  change.posX = x and x ~= made.first.posX and x or nil
+  change.posY = y and y ~= made.first.posY and y or nil
+  local changes = next(change) and { [getFile(base).data.id] = change } or nil
+  return { instance = { base = base, changes = changes } }, nil, made.first.name
 end
 
--- Adds dropped script components and/or child node entries (instances and sprites) to targetPath in one atomic undo step (DESIGN 13.4).
+---@param index integer? as addNode's
+---@return string? id the instance's id
+---@return string? message
+local function addInstance(file, parentPath, base, x, y, index)
+  local entry, problem, name = instanceEntry(file, base, x, y)
+  if not entry then
+    return nil, problem
+  end
+  local parent = parentAt(file, parentPath)
+  local unanchored = unanchor(parent, entry)
+  local id, message = addNode(file, parentPath, entry, index)
+  if id and unanchored then
+    sayUnanchored(parent, { name })
+  end
+  return id, message
+end
+
+---Where a drop of files puts what they make (DESIGN 13.3, 13.4).
+---@class onlr.editor.FilesTo
+---@field node string? the path of the node that takes the scripts as its components; nil for none
+---@field parent string the path of the node that the node files and the images go under
+---@field index integer? the place of the first of them, as addNode's
+---@field x number? where they stand in that node; 0 if missing
+---@field y number?
+
+---Puts what dropped files make into a node file as one change (DESIGN 13.3, 13.4): components of a node, and nodes.
 ---@param file string
----@param targetPath string
----@param scriptTypes string[]
----@param childItems { instance: string?, entry: table? }[]
----@return string[] madeIds
----@return string[] warnings
-local function dropFiles(file, targetPath, scriptTypes, childItems)
-  local warnings = {}
-  local prepared = {}
-  for _, item in ipairs(childItems) do
-    if item.instance then
-      local made = resolve.tree(item.instance, source)
-      if made.error then
-        warnings[#warnings + 1] = made.error
-      elseif made.files[file] then
-        warnings[#warnings + 1] = "A node file cannot hold itself."
-      else
-        local first = getFile(item.instance).data.id
-        local change = {}
-        if made.first.posX ~= 0 then
-          change.posX = 0
-        end
-        if made.first.posY ~= 0 then
-          change.posY = 0
-        end
-        prepared[#prepared + 1] = { instance = { base = item.instance, changes = next(change) and { [first] = change } or nil } }
-      end
-    elseif item.entry then
-      prepared[#prepared + 1] = format.copy(item.entry)
-    end
+---@param to onlr.editor.FilesTo
+---@param typeNames string[] the components
+---@param entries { entry: table, name: string }[] the nodes, and what the console calls each
+---@return string[] ids the new nodes'
+---@return string? message why some are not added
+local function addDropped(file, to, typeNames, entries)
+  local made, added, unanchored = {}, {}, {}
+  local parent = parentAt(file, to.parent)
+  local node = to.node and parentAt(file, to.node)
+  local message = #entries > 0 and closed(parent) or #typeNames > 0 and node and closed(node) or nil
+  if #entries > 0 and closed(parent) then
+    entries = {}
   end
-  local parent = parentAt(file, targetPath)
-  local parentClosed = closed(parent)
-  if #prepared > 0 and parentClosed then
-    warnings[#warnings + 1] = parentClosed
-    prepared = {}
+  if #entries == 0 and (#typeNames == 0 or not node) then
+    return made, message
   end
-  if #scriptTypes == 0 and #prepared == 0 then
-    return {}, warnings
-  end
-  local label = (#scriptTypes > 0 and #prepared == 0)
-    and (#scriptTypes == 1 and ("Add " .. scriptTypes[1]) or ("Add %d components"):format(#scriptTypes))
-    or (#prepared == 1 and #scriptTypes == 0 and "Add a node" or "Drop files")
-  local madeIds, extra, listed, added, seenAdded, requested = {}, {}, {}, {}, {}, {}
-  for _, name in ipairs(scriptTypes) do
-    requested[name] = true
-  end
-  local changed = edit(label, function(touch)
-    local data = touch(file)
-    if #scriptTypes > 0 then
-      for _, node in ipairs(changeable(file, { targetPath })) do
-        for _, typeName in ipairs(scriptTypes) do
-          addComponentToNode(node, typeName, added, seenAdded, extra, listed)
-        end
+  local label = #entries == 0 and addLabel(typeNames) or #typeNames > 0 and "Drop files"
+    or #entries == 1 and "Add a node" or ("Add %d nodes"):format(#entries)
+  edit(label, function(touch)
+    local taken = ids(touch(file))
+    added = node and addTypes(changeable(file, { to.node }), typeNames) or added
+    for i, each in ipairs(entries) do
+      if unanchor(parent, each.entry) then
+        unanchored[#unanchored + 1] = each.name
       end
-    end
-    if #prepared > 0 then
-      local taken = ids(data)
-      local children = childrenOf(parent)
-      local function complete(e)
-        e.id = format.newId(taken)
-        taken[e.id] = true
-        e.name = e.name or (not e.instance and "Node" or nil)
-        for _, child in ipairs(e.children or {}) do
-          complete(child)
-        end
-      end
-      for _, entry in ipairs(prepared) do
-        complete(entry)
-        madeIds[#madeIds + 1] = entry.id
-        table.insert(children, entry)
-      end
+      complete(each.entry, taken)
+      putIn(parent, each.entry, to.index and to.index + i - 1)
+      made[i] = each.entry.id
     end
   end)
-  if changed then
-    local auto = {}
-    for _, name in ipairs(extra) do
-      if not requested[name] then
-        auto[#auto + 1] = name
-      end
-    end
-    if #auto > 0 then
-      local who = #scriptTypes == 1 and scriptTypes[1] or "them"
-      cache.say(("Added %s with %s, which needs %s."):format(table.concat(auto, ", "), who, #auto > 1 and "them" or "it"))
-    end
-    if #scriptTypes > 0 and parentClosed then
-      warnings[#warnings + 1] = parentClosed
-    end
-  end
-  return madeIds, warnings
+  sayNeeded(typeNames, added)
+  sayUnanchored(parent, unanchored)
+  return made, message
 end
 
 ---@return boolean changed
@@ -1200,12 +1284,18 @@ local function copyNodes(file, paths)
   return #clipboard
 end
 
----@return string[] ids the pasted nodes' ids
+---Puts copies of nodes into a node file as its own nodes, with ids of their own, as one change: those that were copied, or a package's part
+---(DESIGN 13.16).
+---@param parentPath string?
+---@param entries table[]
+---@param label string the change's name in the history
+---@param index integer? the first one's place, as addNode's
+---@return string[] ids the copies' ids
 ---@return string? message why there are none
-local function paste(file, parentPath)
+local function addCopies(file, parentPath, entries, label, index)
   local made = {}
-  -- a file that does not load has no node to paste under (DESIGN 4.2)
-  if #clipboard == 0 or not tree(file).first then
+  -- a file that does not load has no node to put them under (DESIGN 4.2)
+  if #entries == 0 or not tree(file).first then
     return made
   end
   local parent = parentAt(file, parentPath)
@@ -1213,26 +1303,38 @@ local function paste(file, parentPath)
   if message then
     return made, message
   end
-  edit("Paste", function(touch)
+  local unanchored = {}
+  edit(label, function(touch)
     local data = touch(file)
-    local children = childrenOf(parent)
-    for _, copy in ipairs(clones(clipboard, ids(data))) do
+    for i, copy in ipairs(clones(entries, ids(data))) do
       copy.format = nil
-      children[#children + 1] = copy
+      if unanchor(parent, copy) then
+        unanchored[#unanchored + 1] = copy.name or "the instance"
+      end
+      putIn(parent, copy, index and index + i - 1)
       made[#made + 1] = copy.id
     end
   end)
+  sayUnanchored(parent, unanchored)
   return made
+end
+
+---@return string[] ids the pasted nodes' ids
+---@return string? message why there are none
+local function paste(file, parentPath)
+  return addCopies(file, parentPath, clipboard, "Paste")
 end
 
 ---@return boolean changed
 ---@return string? message
 local function moveNodes(file, paths, parentPath, index)
   local message
+  local into, unanchored ---@type onlr.editor.Node?, string[]
   local changed = edit("Move in the tree", function(touch)
     touch(file)
     local list, t = nodesOf(file, paths)
     local parent = t.index[parentPath] or t.first
+    into, unanchored = parent, {}
     for _, node in ipairs(topmost(list)) do
       local entry = entryOf(node)
       local inside = parent
@@ -1246,16 +1348,19 @@ local function moveNodes(file, paths, parentPath, index)
       elseif parent.broken then
         message = closed(parent)
       else
-        takeOut(node)
-        local to = childrenOf(parent)
-        local place = index and math.max(1, math.min(index, #to + 1)) or (#to + 1)
-        table.insert(to, place, entry)
-        if index then
-          index = place + 1
+        -- one that moves within its row keeps the anchor that the user gave it there
+        if node.parent ~= parent and unanchor(parent, entry) then
+          unanchored[#unanchored + 1] = node.name
         end
+        takeOut(node)
+        putIn(parent, entry, index)
+        index = index and index + 1
       end
     end
   end)
+  if changed and into then
+    sayUnanchored(into, unanchored)
+  end
   return changed, message
 end
 
@@ -1377,12 +1482,18 @@ local edits = {
   conflictsOf = conflictsOf,
   addComponent = addComponent,
   addComponents = addComponents,
-  dropFiles = dropFiles,
+  instanceEntry = instanceEntry,
+  addDropped = addDropped,
   removeComponent = removeComponent,
   moveComponent = moveComponent,
   moveRefusal = moveRefusal,
   giveValues = giveValues,
   dropChange = dropChange,
+  written = written,
+  placeBeside = placeBeside,
+  holds = holds,
+  unanchor = unanchor,
+  addCopies = addCopies,
   addNode = addNode,
   addInstance = addInstance,
   deleteNodes = deleteNodes,

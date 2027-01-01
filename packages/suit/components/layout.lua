@@ -26,6 +26,7 @@ local Layout = {}
 ---@field h number
 
 Layout.description = "Arranges direct child nodes in a column or row, sizing them to this node's onlr.shape when stretched."
+Layout.editorHolds = true -- what is dropped on its node in the editor goes under it, at its place in the row (DESIGN 6.5)
 
 Layout.direction = onlr.property.choice("column", { choices = { "column", "row" }, description = "Direction to arrange child nodes" })
 Layout.gap = onlr.property.number(8, { min = 0, description = "Space between child nodes in pixels" })

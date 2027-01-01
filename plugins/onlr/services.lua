@@ -400,9 +400,10 @@ end
 ---@param file string
 ---@param parent string?
 ---@param props table?
+---@param index integer? its place among the parent's own nodes; nil for the end
 ---@return string? id
 ---@return string? message
-local function addNode(file, parent, props)
+local function addNode(file, parent, props, index)
   local t, err = openTree(file)
   if not t then
     return nil, err
@@ -425,7 +426,7 @@ local function addNode(file, parent, props)
     end
     props = entryOf(props)
   end
-  local id, message = edits.addNode(file, parentPath, props)
+  local id, message = edits.addNode(file, parentPath, props, index)
   if not id then
     return nil, message or "Could not add node."
   end

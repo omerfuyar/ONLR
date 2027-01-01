@@ -4,6 +4,7 @@ A game is a tree of nodes. A node has a name, a place and components, such as `o
 
 - Start with `onlr_describeProject` and `onlr_listNodes`. `onlr_listComponents` and `onlr_describeComponent` tell which components there are and what each takes: look before you add one or set a property.
 - Change node files with these tools, not as text. They check every name and value, add what a component needs, and keep the ids right.
+- For a menu, start from parts: `onlr_listParts` gives ready buttons, rows and panels, and `onlr_addPart` adds one. What is under a row or a panel lines up by itself; anything else keeps to a side of the screen, or of the box that it is in, by its `onlr.anchor`.
 - Write the other files yourself: scripts in `components/`, GLSL shaders, languages and `manifest.lua`. The next call finds what changed. `formats.lua` in the project's `packages/onlr/library/` describes the tables of the manifest and of graphs, in `ira-scripts/` and `ira-shaders/`, `tileset.lua` there those of `tilesets/`, and `onlr_listBlocks` the blocks of graphs.
 - The guide, a resource of this server, says how to write a component: `load`, `update(dt)`, `draw`, its properties, and how it finds other nodes. LÖVE's own functions are in the project's `.onlr/`.
 - Change nothing in `packages/`: it is ONLR's.

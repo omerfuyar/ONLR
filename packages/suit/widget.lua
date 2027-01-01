@@ -455,6 +455,7 @@ end
 ---@param Type table
 function widget.declare(Type)
   Type._isSuitWidget = true
+  Type.editorHolds = false -- a part that is added while a widget is chosen goes beside it, not under it (DESIGN 6.5)
   for key, value in pairs(Widget) do
     if Type[key] == nil then
       Type[key] = value

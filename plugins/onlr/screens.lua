@@ -94,4 +94,18 @@ function screens.setTurned(on)
   project.setSetting("playTurned", on or nil)
 end
 
+---The part of the game's screen that a phone leaves free, which an onlr.anchor on the screen keeps to (DESIGN 10): all of it without a phone.
+---@param screen { width: number, height: number, window: { width: number, height: number }, phone: { x: number, y: number, scaleX: number, scaleY: number }? } the game's screen, as the preview tells a node view
+---@return number[] area x, y, width and height, in the game's units
+function screens.free(screen)
+  local on, window = screen.phone, screen.window
+  local of = on and screens.phones.of(window.width, window.height)
+  if not on or not of then
+    return { 0, 0, screen.width, screen.height }
+  end
+  local left, top, right, bottom = screens.phones.insets(of, window.width, window.height)
+  local x, y = math.max(0, on.x + left * on.scaleX), math.max(0, on.y + top * on.scaleY)
+  return { x, y, math.min(screen.width, on.x + (window.width - right) * on.scaleX) - x, math.min(screen.height, on.y + (window.height - bottom) * on.scaleY) - y }
+end
+
 return screens

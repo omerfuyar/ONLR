@@ -336,10 +336,9 @@ return {
       check(keysOf[label] == keys, ("%s shows its key, and not %s"):format(label, tostring(keysOf[label])))
     end
     test.key("Escape")
-    -- so does Rename, the second entry of the node's menu, after Add child
+    -- so does Rename in the node's menu
     test.click(rx, ry, 3)
-    test.key("Down")
-    test.key("Return")
+    test.choose("Rename")
     test.wait()
     test.text("Head")
     test.key("Return")

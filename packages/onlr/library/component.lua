@@ -38,6 +38,7 @@ end
 ---@field editorIcon? string the icon that the node view shows for its node when the node has nothing to see, such as "onlr.sound" (DESIGN 6.5)
 ---@field editorStates? boolean true for a state machine, whose states and events the editor's States workspace draws and edits (DESIGN 6.5)
 ---@field editorAnimations? boolean true for animations of a sheet's frames, which the editor's Animation workspace draws and edits (DESIGN 6.5)
+---@field editorHolds? boolean true for a type that arranges the nodes under its own, such as a row of buttons, so what is dropped on its node in the editor goes under it; false for one that is whole by itself, such as a button, so what is added to it goes beside it (DESIGN 6.5)
 ---@field needs? (string|string[]|{[1]: string|string[], where?: "node"|"above"|"tree", when?: table<string, any>})[] the types that its components need on their node, on their node or above it, or somewhere in the tree (DESIGN 6.6)
 ---@field conflicts? string[] the types that conflict with its type on a node (DESIGN 6.6)
 ---@field isEnabled fun(self: onlr.Component): boolean whether the component is on. It runs when it is on and its node is active.
@@ -66,6 +67,7 @@ end
 ---@field icon string? the icon that its editorIcon names for the node view (DESIGN 6.5)
 ---@field states true? whether its editorStates says that it is a state machine (DESIGN 6.5)
 ---@field animations true? whether its editorAnimations says that it plays the frames of a sheet (DESIGN 6.5)
+---@field holds boolean? what its editorHolds says: whether its node takes what is put on it in the editor; nil for a type that says nothing
 ---@field properties {name: string, decl: onlr.Declaration}[] in the order its file declares them
 ---@field needs onlr.Need[] the normalized needs of its components: { types, where, when? } (DESIGN 6.6)
 ---@field conflicts string[] the types that conflict with it on a node (DESIGN 6.6)
@@ -74,7 +76,8 @@ end
 ---@field walkedVersion integer?
 
 -- Names that a property cannot have, since a component or its type has them (DESIGN 6.2).
-local RESERVED = { enabled = true, node = true, description = true, editorIcon = true, editorStates = true, editorAnimations = true, needs = true, conflicts = true, isEnabled = true, setEnabled = true }
+local RESERVED = { enabled = true, node = true, description = true, editorIcon = true, editorStates = true, editorAnimations = true, editorHolds = true, needs = true, conflicts = true,
+  isEnabled = true, setEnabled = true }
 
 -- Names that the engine calls: a property's default would stand where the engine looks for a function (DESIGN 6.2, 6.3).
 local CALLED = {}
@@ -510,8 +513,12 @@ function component.read(name, file, t)
   if icon ~= nil and type(icon) ~= "string" then
     error(('%s: editorIcon is an icon\'s name, such as "onlr.sound"'):format(file), 0)
   end
+  local holds = rawget(t, "editorHolds")
+  if holds ~= nil and type(holds) ~= "boolean" then
+    error(("%s: editorHolds is true for a type that arranges the nodes under its own, false for one that holds none, or left out"):format(file), 0)
+  end
   local info = {
-    name = name, table = t, file = file, description = (desc ~= "" and desc or nil), icon = (icon ~= "" and icon or nil),
+    name = name, table = t, file = file, description = (desc ~= "" and desc or nil), icon = (icon ~= "" and icon or nil), holds = holds,
     properties = {}, needs = {}, conflicts = {}, meta = { __index = t },
   }
   for _, editor in ipairs(EDITORS) do

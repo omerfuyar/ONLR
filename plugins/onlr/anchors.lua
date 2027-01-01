@@ -3,15 +3,16 @@
 -- (13.4).
 
 local format = require("format")
+local resolve = require("resolve")
 
 local anchors = {}
 
 local ANCHOR, SHAPE = "onlr.anchor", "onlr.shape"
 
--- Each axis: the anchor's property and the node's fields of it.
+-- Each axis: the anchor's property with its sides, and the node's fields of it.
 local AXES = {
-  { name = "align", position = "posX", scale = "sclX" },
-  { name = "valign", position = "posY", scale = "sclY" },
+  { name = "align", sides = { "left", "center", "right" }, position = "posX", scale = "sclX" },
+  { name = "valign", sides = { "top", "middle", "bottom" }, position = "posY", scale = "sclY" },
 }
 
 -- How far along a box each side is, as the engine's anchor has it.
@@ -127,6 +128,107 @@ function anchors.kept(anchored, name, side)
       return axis.position, round(before + (box[i + 2] - area[i + 2]) * (ALONG[side] or 0))
     end
   end
+end
+
+---Gives an anchor the sides that a box is nearest to, by the thirds of what it is in, and tells the position that leaves the box where it is
+---(DESIGN 13.16). A side that the anchor stretches along stays so.
+---@param values table<string, any> the anchor's
+---@param anchored onlr.editor.Anchored
+---@return number? posX nil for a side that the anchor stretches along
+---@return number? posY
+function anchors.nearest(values, anchored)
+  local positions = {}
+  for i, axis in ipairs(AXES) do
+    if values[axis.name] ~= "stretch" then
+      local area, box = anchored.area, anchored.box
+      local along = area[i + 2] > 0 and (box[i] + box[i + 2] / 2 - area[i]) / area[i + 2] or 0
+      local side = axis.sides[along < 1 / 3 and 1 or along < 2 / 3 and 2 or 3]
+      values[axis.name] = side
+      positions[i] = select(2, anchors.kept(anchored, axis.name, side))
+    end
+  end
+  return positions[1], positions[2]
+end
+
+-- Where a node of a tree that stands at some sides is down what it is in: its top, counted from where a box without a height would stand there, and
+-- its height; nil for one of other sides, or without a shape that has a height.
+---@param node onlr.editor.Node?
+---@param sides string[]
+---@return number? top
+---@return number? height
+local function spanOf(node, sides)
+  local own, shape = anchors.sidesOf(node), node and node.components[SHAPE]
+  local values = shape and shape.values
+  if not node or not own or own[1] ~= sides[1] or own[2] ~= sides[2] or not values or (values.kind or "rectangle") ~= "rectangle" then
+    return nil
+  end
+  local height = (tonumber(values.height) or 32) * math.abs(node.sclY)
+  return node.posY - height * (ALONG[sides[2]] or 0), height
+end
+
+---Gives a new node with an anchor a place that no other node at its sides has (DESIGN 13.16): its own, or below the one that it goes beside, at that
+---one's sides; and while another is there, below that, or above it where both keep to the bottom. So nodes that come one after another make no pile.
+---@param entry table the new one's
+---@param height number the new one's
+---@param gap number the room between two
+---@param others onlr.editor.Node[] the nodes beside it, of its node file's tree
+---@param node onlr.editor.Node? of them, the one that it goes beside
+function anchors.placeFree(entry, height, gap, others, node)
+  local values = resolve.component(entry, ANCHOR)
+  if not values or values.enabled == false then
+    return
+  end
+  local sides = { values.align or "left", values.valign or "top" }
+  local beside = node and anchors.sidesOf(node)
+  local top, tall = spanOf(node, beside or {})
+  if top and beside and beside[2] ~= "stretch" then
+    sides[2] = beside[2]
+    if beside[1] ~= "stretch" then
+      sides[1], entry.posX = beside[1], node and node.posX
+    end
+  elseif sides[2] == "stretch" then
+    return
+  end
+  local up, along = sides[2] == "bottom", ALONG[sides[2]]
+  local at = not top and (entry.posY or 0) - height * along or up and top - gap - height or top + tall + gap
+  local moved = true
+  while moved do
+    moved = false
+    for _, other in ipairs(others) do
+      local theirs, size = spanOf(other, sides)
+      if theirs and at < theirs + size and at + height > theirs then
+        at, moved = up and theirs - gap - height or theirs + size + gap, true
+      end
+    end
+  end
+  values.align, values.valign, entry.posY = sides[1], sides[2], at + height * along
+end
+
+---Takes the anchor out of a node's entry and puts the node where the anchor would, for a picture of it that is in no tree, such as the ghost of a
+---dragged part (DESIGN 13.16).
+---@param entry table
+---@param area number[] what its position counts from: x, y, width and height
+---@param box number[] the node's own, in its space
+---@return number[] box where that is, in its parent's space
+function anchors.take(entry, area, box)
+  local values, shape = resolve.component(entry, ANCHOR), resolve.component(entry, SHAPE)
+  local out = { (entry.posX or 0) + box[1], (entry.posY or 0) + box[2], box[3], box[4] }
+  if not values or values.enabled == false then
+    return out
+  end
+  for i, axis in ipairs(AXES) do
+    local side, position = values[axis.name] or axis.sides[1], entry[axis.position] or 0
+    if side == "stretch" then
+      out[i + 2] = math.max(0, area[i + 2] - 2 * position)
+      if shape then
+        shape[i == 1 and "width" or "height"] = out[i + 2]
+      end
+    end
+    out[i] = area[i] + position + (side == "stretch" and 0 or (area[i + 2] - out[i + 2]) * (ALONG[side] or 0))
+    entry[axis.position] = out[i] - box[i]
+  end
+  resolve.dropComponent(entry, ANCHOR)
+  return out
 end
 
 -- The side that every one of some nodes counts from, across for 1 and down for 2; nil when they differ, or when one has no anchor.

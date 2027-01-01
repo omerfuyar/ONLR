@@ -10,6 +10,7 @@ local project = require("project")
 local format = require("format")
 local services = require("services")
 local edits = require("projectedits")
+local parts = require("parts")
 local nodeview = require("nodeview")
 local console = require("console")
 local shared = require("shared")
@@ -276,14 +277,6 @@ local function reorder(file, how)
   local _ = tree
 end
 
--- Whether a child is written in its parent's own list of children: one of the file's own, or an instance's first node. The children of a
--- base come first, and stay where they are.
-local function written(child)
-  return child.own or (child.holder ~= nil and child.path == child.holder.id)
-end
-
-local IMAGES = { png = true, jpg = true, jpeg = true, bmp = true, tga = true }
-
 -- The nodes that a drag of a node moves: the chosen ones when the dragged one is chosen, or else the dragged one, as a set of paths.
 local function movingOf(file, value)
   local paths = { value.path }
@@ -299,17 +292,41 @@ local function movingOf(file, value)
   return paths, moving
 end
 
+-- Where a drop on a node of the tree puts what it brings: into the node, or before or after it among its parent's nodes, which a line shows.
+---@param target onlr.editor.Node
+---@param where "before"|"into"|"after"|nil
+---@param moving table<string, true>? the nodes that move there
+---@return onlr.editor.Node parent
+---@return integer? index nil for the end
+local function placeOf(target, where, moving)
+  if (where == "before" or where == "after") and target.parent then
+    return target.parent, edits.placeBeside(target, where == "after", moving)
+  end
+  return target, nil
+end
+
+-- Whether dragged files are scripts alone, which become components of the node that they land on.
+local function areScripts(paths)
+  for _, path in ipairs(type(paths) == "table" and paths or {}) do
+    if not project.typeOfFile(path) then
+      return false
+    end
+  end
+  return type(paths) == "table" and #paths > 0
+end
+
 -- Whether dragged data lands on a node of the tree, and why not, which ui says by the pointer (OpenECS-std's onDragOver). The tree asks at
 -- each move, so it marks only a landing that a drop takes: a node never lands on itself or inside itself, nor in another node file, and
 -- nothing goes into an instance whose base does not load (DESIGN 13.4, 13.6).
 local function lands(file, id, where, dataType, value)
   local node = id and project.tree(file).index[id]
-  local closed = node and (dataType ~= "onlr.node" or where == "into") and edits.closed(node)
+  local scripts = dataType == "file-list" and areScripts(value)
+  local closed = node and (where == "into" or scripts or not node.parent) and edits.closed(node)
   if closed then
     return false, closed
   end
   if dataType ~= "onlr.node" then
-    return true
+    return scripts and node and "into" or true
   end
   if type(value) ~= "table" or value.file ~= file then
     return false, "A node moves only within its own node file"
@@ -324,43 +341,28 @@ local function lands(file, id, where, dataType, value)
   return true
 end
 
--- A drop on the tree (DESIGN 13.4). Dragged nodes move before, into or after the node that they land on: the chosen nodes when the dragged
--- one is chosen, or else the dragged one. A node file or an image from the files panel becomes a child of the node, as in the node view, and
--- a script or an ira-script becomes a component of the node, as Add component makes it.
+-- A drop on the tree (DESIGN 13.4), before, into or after the node that it lands on. Dragged nodes move there: the chosen nodes when the dragged
+-- one is chosen, or else the dragged one. A node file, an image or a part becomes a node there, as in the node view, and a script or an
+-- ira-script becomes a component of the node, as Add component makes it.
 local function dropped(file, id, where, dataType, value)
   local tree = project.tree(file)
   local target = id and tree.index[id] or tree.first
   if not target or type(value) ~= "table" then
     return
   end
-  if dataType == "file-list" then
-    -- scripts become components on target when dropped onto a node; node files and images become children in one atomic undo step
-    local scriptTypes, seenScript, childItems = {}, {}, {}
-    for _, path in ipairs(value) do
-      local typeName = id and project.typeOfFile(path) or nil
-      if typeName then
-        if not seenScript[typeName] then
-          seenScript[typeName] = true
-          scriptTypes[#scriptTypes + 1] = typeName
-        end
-      else
-        -- a file from outside the project is copied in first, after asking (DESIGN 13.4)
-        local inside = project.bringIn(path)
-        local ending = inside and (inside:match("%.(%w+)$") or ""):lower()
-        if inside and project.isNodeFile(inside) then
-          childItems[#childItems + 1] = { instance = inside }
-        elseif inside and IMAGES[ending] then
-          local name = inside:match("([^/]*)%.%w+$")
-          childItems[#childItems + 1] = {
-            entry = { name = name:sub(1, 1):upper() .. name:sub(2), components = { onlr = { sprite = { image = inside } } } },
-          }
-        end
-      end
-    end
-    local made, warnings = project.dropFiles(file, target.path, scriptTypes, childItems)
-    for _, message in ipairs(warnings) do
+  if dataType == "onlr.part" then
+    local part = parts.find(value.owner .. "." .. value.name)
+    if part then
+      local parent, index = placeOf(target, where)
+      local _, message = parts.add(file, part, parent, index)
       say(nil, message)
     end
+    return
+  end
+  if dataType == "file-list" then
+    -- scripts go to the node itself, wherever on its row they land, and the other files to the place
+    local parent, index = placeOf(target, where)
+    local made = project.dropFiles(file, value, { node = id and target.path or nil, parent = parent.path, index = index })
     if #made > 0 then
       project.choose(file, made)
     end
@@ -373,23 +375,8 @@ local function dropped(file, id, where, dataType, value)
   if moving[target.path] or not lands(file, id, where, dataType, value) then
     return
   end
-  if where == "into" or not id or not target.parent then
-    return say(project.moveNodes(file, paths, target.path))
-  end
-  -- the place among the parent's own children, without the nodes that move, which leave their places first
-  local index = 1
-  for _, child in ipairs(target.parent.children) do
-    if child == target then
-      break
-    end
-    if written(child) and not moving[child.path] then
-      index = index + 1
-    end
-  end
-  if where == "after" then
-    index = index + 1
-  end
-  say(project.moveNodes(file, paths, target.parent.path, index))
+  local parent, index = placeOf(target, where, moving)
+  say(project.moveNodes(file, paths, parent.path, index))
 end
 
 -- The open nodes of a node file, which at first are its first node.
@@ -436,9 +423,16 @@ function Hierarchy:menu(file, id, x, y)
       say(false, why)
     end
   end
+  -- a part goes where a click on it in the Parts panel puts it (DESIGN 13.16)
+  local offered = parts.menu(function(part)
+    parts.click(file, part)
+  end)
+  local addPart = { label = "Add part", enabled = #offered > 0 and (not node or one and not node.broken), entries = #offered > 0 and offered or nil,
+    tooltip = #offered == 0 and "No package here has parts" or nil }
   if not node then
     self.panel:openMenu({
       { label = "Add node", onClick = function() add(first.path) end },
+      addPart,
       { line = true },
       { label = "New variant", onClick = function()
         local path = shared.freeNodeFile(file:match("([^/]*)%.lua$") .. "_variant")
@@ -468,6 +462,7 @@ function Hierarchy:menu(file, id, x, y)
   end
   self.panel:openMenu({
     { label = "Add child", enabled = one and not node.broken, onClick = function() add(id) end },
+    addPart,
     { label = "Rename", keys = "{onlr.renameNode}", enabled = one and not node.broken, onClick = function() self:rename(file, id) end },
     { label = "Duplicate", keys = "{onlr.duplicateChosen}", enabled = not isFirst, onClick = function()
       local made = project.duplicate(file, paths)
@@ -475,6 +470,8 @@ function Hierarchy:menu(file, id, x, y)
         project.choose(file, made)
       end
     end },
+    { label = "Copy", keys = "{onlr.copyChosen}", onClick = nodeview.copyChosen },
+    { label = "Paste", keys = "{onlr.pasteChosen}", enabled = one and not node.broken, onClick = nodeview.pasteChosen },
     { label = "Delete", keys = "{onlr.deleteChosen}", enabled = not isFirst, onClick = function()
       say(services.removeNode(file, paths))
     end },
@@ -699,7 +696,7 @@ function Hierarchy.create(panel, saved, version)
       self.open[path] = OpenNodes.new(own)
     end
   end
-  panel:acceptDrops({ "onlr.node", "file-list" })
+  panel:acceptDrops({ "onlr.node", "file-list", "onlr.part" })
   return self
 end
 

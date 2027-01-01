@@ -382,6 +382,54 @@ local function typeOfFile(path)
   end
 end
 
+-- The endings of the images that a sprite shows.
+local IMAGES = { png = true, jpg = true, jpeg = true, bmp = true, tga = true }
+
+---Whether a file is an image, which makes a sprite when it is dropped on a node (DESIGN 13.3, 13.4).
+---@param path string
+---@return boolean
+local function isImage(path)
+  return IMAGES[(path:match("%.(%w+)$") or ""):lower()] == true
+end
+
+---Puts dropped files into a node file as one change (DESIGN 13.3, 13.4): a script or an ira-script becomes a component of a node, as Add component
+---makes it, a node file an instance, and an image a node with a sprite of it. A file from outside the project is copied in first, after asking.
+---What is not added, the console says.
+---@param file string
+---@param paths string[] the files'
+---@param to onlr.editor.FilesTo
+---@return string[] ids the new nodes'
+local function dropFiles(file, paths, to)
+  local typeNames, entries, listed = {}, {}, {}
+  for _, path in ipairs(paths) do
+    local typeName = typeOfFile(path)
+    local inside = not typeName and bringIn(path)
+    if typeName and not listed[typeName] then
+      listed[typeName] = true
+      typeNames[#typeNames + 1] = typeName
+    elseif inside and isNodeFile(inside) then
+      local entry, problem, name = edits.instanceEntry(file, inside, to.x or 0, to.y or 0)
+      entries[#entries + 1] = entry and { entry = entry, name = name }
+      if problem then
+        say(problem, nil, "warn")
+      end
+    elseif inside and isImage(inside) then
+      local name = inside:match("([^/]*)%.%w+$")
+      name = name:sub(1, 1):upper() .. name:sub(2)
+      entries[#entries + 1] = { name = name, entry = { name = name, posX = to.x ~= 0 and to.x or nil, posY = to.y ~= 0 and to.y or nil,
+        components = { onlr = { sprite = { image = inside } } } } }
+    end
+  end
+  if #typeNames > 0 and not to.node then
+    say(#typeNames == 1 and ("Drop %s on a node to add it."):format(typeNames[1]) or "Drop scripts on a node to add them.", nil, "warn")
+  end
+  local made, message = edits.addDropped(file, to, typeNames, entries)
+  if message then
+    say(message, nil, "warn")
+  end
+  return made
+end
+
 local function inTree(file, types)
   local list = type(types) == "table" and types or { types }
   -- the tree that plays is the top node file's nodes and the node file's (DESIGN 5), so a world on either counts
@@ -700,7 +748,7 @@ local functions = {
   giveValues = { sig = "bool(string file, value paths, string type, string toType, string property, string toProperty)",
     doc = "Give a component's values to another type, or one value to another property", fn = giveValues },
   dropChange = { sig = "bool(string file, string instance, string key)", doc = "Drop a change of an instance", fn = dropChange },
-  addInstance = { sig = "value<string>(string file, string parent, string base, double x, double y)",
+  addInstance = { sig = "value<string>(string file, string parent, string base, double x, double y, value<integer?> index)",
     doc = "Add an instance of a node file under a node; gives its id, or nil when the base does not load or holds the file itself", fn = addInstance },
   duplicate = { sig = "value(string file, value paths)", doc = "Duplicate nodes; gives the copies' ids", fn = duplicate },
   copyNodes = { sig = "int(string file, value paths)", doc = "Copy nodes", fn = copyNodes },
@@ -849,7 +897,8 @@ part.componentNeeds = componentNeeds
 part.ordered = cache.ordered
 part.moveRefusal = edits.moveRefusal
 part.topmost = edits.topmost
-part.dropFiles = edits.dropFiles
+part.isImage = isImage
+part.dropFiles = dropFiles
 for name, entry in pairs(functions) do
   part[name] = entry.fn
 end
