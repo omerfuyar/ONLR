@@ -759,7 +759,8 @@ for word in ([[color tex uv screen time dpiscale effect extern number Image Texe
 end
 
 -- What a component or its type has, which a property would stand in the place of, as component.lua refuses at load (DESIGN 6.2).
-local COMPONENT = { enabled = true, node = true, description = true, editorIcon = true, editorStates = true, editorAnimations = true, editorHolds = true, editorSets = true,
+local COMPONENT = { enabled = true, node = true, description = true, editorIcon = true, editorStates = true, editorAnimations = true, editorSounds = true,
+  editorMixer = true, editorHolds = true, editorSets = true,
   needs = true, conflicts = true, isEnabled = true, setEnabled = true }
 
 ---Why a graph's property cannot have a name, or nil when it can (DESIGN 6.7, 6.8): in an ira-script a name in Lua, and in an

@@ -319,5 +319,29 @@ return {
         },
       },
     },
+    -- Sound, as the owner chose on 2027-01-01: the project's sounds by their kinds at the left; the chosen one's wave over the mixer, under the Game
+    -- bar, as its faders change the running game; at the right, Action and the inspector (DESIGN 13.17)
+    {
+      name = "Sound",
+      windows = {
+        {
+          split = "horizontal",
+          { share = 380, panels = { { type = "onlr.sounds" } } },
+          {
+            share = 1180,
+            split = "vertical",
+            { size = 40, panels = { { type = "onlr.game" } } },
+            { share = 1, panels = { { type = "onlr.wave" } } },
+            { share = 1, panels = { { type = "onlr.mixer" }, { type = "files.tree" }, { type = "console.log" }, { type = "git.view" } } },
+          },
+          {
+            share = 440,
+            split = "vertical",
+            { size = 40, panels = { { type = "onlr.action" } } },
+            { share = 1, panels = { { type = "onlr.inspector" }, { type = "history.list" } } },
+          },
+        },
+      },
+    },
   },
 }

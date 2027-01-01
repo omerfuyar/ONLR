@@ -10,6 +10,7 @@ local phone = part("phone")
 local overlay = part("overlay")
 local swap = part("swap")
 local assets = part("assets")
+local sounds = part("sounds")
 local ffi = require("ffi")
 
 local data = require("onlr.library.data")
@@ -524,6 +525,19 @@ local function sendMachine()
   end
 end
 
+-- Whether the Sound workspace watches what sounds and the mixer's volumes (DESIGN 12.9), and when they were sent last.
+local watchSounds, soundsTime = false, 0
+
+function handlers.sounds(message)
+  watchSounds, soundsTime = message.on == true, 0
+end
+
+local function sendSounds()
+  local playing, mixer = sounds.ofGame(onlr.tree.top)
+  link.send({ type = "sounds", playing = playing, master = love.audio and love.audio.getVolume() or 1, node = mixer and values({ numberOf(mixer) })[1] or nil,
+    made = made })
+end
+
 -- Fires an event of a running machine, as a script does, between two frames; one that cannot be fired any more does nothing.
 function handlers.fire(message)
   if held then
@@ -667,6 +681,10 @@ local function frame()
   if askedMachine and now - machineTime >= 0.1 then
     machineTime = now
     sendMachine()
+  end
+  if watchSounds and now - soundsTime >= 1 / 20 then
+    soundsTime = now
+    sendSounds()
   end
   if #watched > 0 and now - valuesTime >= 0.1 then
     valuesTime = now

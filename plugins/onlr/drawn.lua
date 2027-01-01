@@ -1,5 +1,5 @@
--- What the workspaces that draw a component's values share (DESIGN 13.13, 13.14): States draws a state machine, and Animation the animations
--- of a sheet's frames. Both take the first component of the chosen node whose type says that it can be drawn so (DESIGN 6.5), and without
+-- What the workspaces that draw a component's values share (DESIGN 13.13, 13.14, 13.17): States draws a state machine, Animation the animations
+-- of a sheet's frames, and Sound a sound and the volumes of the kinds of sound. Each takes the first component of the chosen node whose type says that it can be drawn so (DESIGN 6.5), and without
 -- one, offer to add it.
 
 local fs = require("fs")
@@ -11,10 +11,12 @@ local services = require("services")
 local drawn = {}
 
 ---What a type says for one of the workspaces: the field of the preview's answer of it, and the name in the type's file.
----@alias onlr.editor.Drawn { info: "states"|"animations", declares: string }
+---@alias onlr.editor.Drawn { info: "states"|"animations"|"sounds"|"mixer", declares: string }
 
 drawn.STATES = { info = "states", declares = "editorStates" }
 drawn.ANIMATIONS = { info = "animations", declares = "editorAnimations" }
+drawn.SOUNDS = { info = "sounds", declares = "editorSounds" }
+drawn.MIXER = { info = "mixer", declares = "editorMixer" }
 
 ---@param file string?
 ---@param path string?

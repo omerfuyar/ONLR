@@ -48,7 +48,7 @@ What the owner chose on 2026-12-31 is built. What comes next is the owner's choi
 - **Candidate editor ideas (from Unity, undecided):**
   - Files: favorite folders.
 - **Hot parts of the editor in C (undecided):** measured on 2026-12-26 with a node file of 5050 nodes in Release: a step of a drag takes 9 ms, a click 5 ms, an undo and the end of a drag 60 ms, of which a third is the preview's bounds of every node, which come as text after the whole file went to it (12.3), and a fifth the file's reading (candidates: `format.write` and tree building vs OpenECS-std `ui` in C; keep single source of truth with the Lua engine).
-- **Workspaces for later (DESIGN 13.1):** Sound, and an optional Running game workspace.
+- **Workspace for later (DESIGN 13.1):** an optional Running game workspace.
 - **Video in the asset viewer:** Ogg Theora decoding in OpenECS-std `video` (LÖVE plays Ogg Theora; `video` currently reads MPEG-1 only).
 
 ## Export

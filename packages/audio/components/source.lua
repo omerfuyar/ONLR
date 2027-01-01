@@ -29,6 +29,7 @@ local Source = {}
 
 Source.description = "Audio player attached to a node."
 Source.editorIcon = "onlr.sound"
+Source.editorSounds = true
 
 Source.sound = onlr.property.sound({
   description = "Sound file to play; enable Stream for long tracks like music",
@@ -501,6 +502,25 @@ end
 ---@return love.Source?
 function Source:get()
   return self.voice and self.voice.source
+end
+
+---What sounds now, for the editor's Sound workspace, such as its mixer's bars: for each, its file, the seconds in the file where it is, and how
+---loud, with its kind's volume and its fade, and without the master volume and its place.
+---@return { file: string?, at: number, volume: number }[]
+function Source:getPlaying()
+  local list, volume = {}, volumeOf(self)
+  local function add(voice)
+    if voice:isPlaying() then
+      list[#list + 1] = { file = onlr.getFile(voice.sound), at = math.max(voice.from, 0) + voice:tell(), volume = volume * voice.volume * voice.level }
+    end
+  end
+  if self.voice then
+    add(self.voice)
+  end
+  for _, voice in ipairs(self.voices or {}) do
+    add(voice)
+  end
+  return list
 end
 
 -- For the package's mix: who it is, for an error.

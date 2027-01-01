@@ -750,6 +750,13 @@ function inspectorfile.build(self, out)
           require("animationpanels").open(file, paths[1])
         end })
     end
+    -- and a sound, or the volumes of the kinds of sound, in the Sound workspace (DESIGN 13.17)
+    if info and (info.sounds or info.mixer) and #paths == 1 then
+      headingControls[#headingControls + 1] = ui.button({ ui.icon("onlr.sound") }, { id = cid .. ":openSound", slot = "heading",
+        tooltip = info.sounds and "Show the wave in the Sound workspace" or "Show the faders in the Sound workspace", onClick = function()
+          require("soundpanels").open(file, paths[1])
+        end })
+    end
     local openBtn = openType(cid, typeName)
     if openBtn then
       headingControls[#headingControls + 1] = openBtn
