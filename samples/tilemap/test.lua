@@ -505,4 +505,46 @@ check.run(function()
   check.equal(rawget(swapGrid, "_batchOf"), animTsA, "grid swaps tileset with dirty cell in the same frame and animates cleanly")
   swapNode:destroy()
   check.frames(1)
+
+  -- 3. onlr.parallax finds onlr.camera.view on its own node (where = "above") and multiplies an ancestor parallax sharing
+  --    a node with camera.view before breaking.
+  local pHost = onlr.tree.newNode("ParallaxCamHost", onlr.tree.root)
+  local pCam = pHost:addComponent("onlr.camera.view", { posX = 100, posY = 40 })
+  local pOwn = pHost:addComponent("onlr.parallax", { factor = { x = 0.5, y = 0.5 } })
+  local pChild = onlr.tree.newNode("ParallaxChild", pHost)
+  local pChildPar = pChild:addComponent("onlr.parallax", { factor = { x = 0.5, y = 0.5 } })
+  check.frames(1)
+  local function captureDxDy(comp)
+    local tx, ty
+    love.graphics.push()
+    love.graphics.origin()
+    comp:drawTree(function()
+      tx, ty = love.graphics.transformPoint(0, 0)
+    end)
+    love.graphics.pop()
+    return tx, ty
+  end
+  local ownDx, ownDy = captureDxDy(pOwn)
+  check.equal({ ownDx, ownDy }, { 50, 20 }, "parallax finds camera.view on its own node")
+  local childDx, childDy = captureDxDy(pChildPar)
+  check.equal({ childDx, childDy }, { 25, 10 }, "child parallax multiplies ancestor parallax sharing node with camera.view")
+  pHost:destroy()
+  check.frames(1)
+
+  -- 4. bump.body on a rotated grid warns once via onlr.warn (matching rotated shapes).
+  local warnings = {}
+  local oldWarn = onlr.warn
+  onlr.warn = function(msg)
+    warnings[#warnings + 1] = msg
+  end
+  local rotGridNode = onlr.tree.newNode("RotBumpGrid", onlr.tree.root)
+  rotGridNode.rot = 0.5
+  rotGridNode:addComponent("onlr.grid", { tileset = "tilesets/tiles.lua", columns = 2, rows = 1, cells = { "1 0" } })
+  rotGridNode:addComponent("bump.body")
+  check.frames(1)
+  onlr.warn = oldWarn
+  check.ok(#warnings > 0 and warnings[1]:find("rotated", 1, true) ~= nil,
+    "bump.body warns on a rotated grid: " .. tostring(warnings[1]))
+  rotGridNode:destroy()
+  check.frames(1)
 end)

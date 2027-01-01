@@ -369,6 +369,15 @@ check.run(function()
   check.ok(math.abs(flatL - flatBg) < 15 and flatL > 140, ("strength 0 flattens normal shading: sprite=%d ground=%d"):format(flatL, flatBg))
   normal.strength = 1
 
+  -- Transparent sprite (color[4] = 0) skips normal shading so no ghost relief shows on the background.
+  sprite.color = { 1, 1, 1, 0 }
+  check.frames(2)
+  local ghostL, ghostBg = (rgb(46, 55)), (rgb(46, 48))
+  check.ok(math.abs(ghostL - ghostBg) < 15 and ghostL > 140,
+    ("sprite alpha 0 leaves no ghost normal relief: sprite=%d ground=%d"):format(ghostL, ghostBg))
+  sprite.color = { 1, 1, 1, 1 }
+  check.frames(2)
+
   -- Horizontal flip (sclX = -1, centered origin) swaps left/right normals in world space!
   sprite.origin.x, sprite.origin.y = 12, 12
   plaque.posX, plaque.posY = 52, 62

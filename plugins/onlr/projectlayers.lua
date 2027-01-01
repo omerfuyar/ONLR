@@ -164,20 +164,24 @@ end
 -- Uses
 
 -- Goes through the texts of a property's value that name a layer, as its declaration says, at any depth of a list or a group. What a node
--- file does not write has its default.
+-- file does not write has its default when useDefaults is not false (partial instance overrides skip omitted group fields).
 ---@param decl table
 ---@param value any
 ---@param visit fun(layer: string)
-local function eachLayer(decl, value, visit)
+---@param useDefaults boolean?
+local function eachLayer(decl, value, visit, useDefaults)
   if value == nil then
+    if useDefaults == false then
+      return
+    end
     value = decl.default
   end
   if type(value) == "table" then
     for _, item in ipairs(decl.item and value or {}) do
-      eachLayer(decl.item, item, visit)
+      eachLayer(decl.item, item, visit, true)
     end
     for _, field in ipairs(decl.fields or {}) do
-      eachLayer(field, value[field.name], visit)
+      eachLayer(field, value[field.name], visit, useDefaults)
     end
   elseif type(value) == "string" and decl.options and decl.options.pick == "layer" and (value ~= "" or decl.default ~= "") then
     visit(value)
@@ -236,7 +240,7 @@ local function ofFile(path)
           if own or values[decl.name] ~= nil then
             eachLayer(decl, values[decl.name], function(layer)
               held[layer] = true
-            end)
+            end, own)
           end
         end
       else
