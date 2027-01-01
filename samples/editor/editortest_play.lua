@@ -10,7 +10,7 @@ local function playTest(test)
   end
   -- the gizmo is at a node's own place, so it does not cover the middle of B, whose colour the checks read
   test.call("onlr.pivotOwn")
-  -- the Game bar's window dropdown chooses the game's size for Play, such as a phone's; the manifest keeps its own. The bars' tools are
+  -- the Game bar's dropdown of screens chooses the game's size for Play, such as a phone's; the manifest keeps its own. The bars' tools are
   -- icons, so at the window of 1920 by 1080 that the layout is made for, Transform and Game each fit their row of 40, the Game bar's
   -- Turn and Touch too (DESIGN 13.1)
   local game = test.rect(panelOf(test, "onlr.game"))
@@ -54,7 +54,7 @@ local function playTest(test)
     check(count("files.tree") == 1 and pcall(test.rect, panelOf(test, "files.tree")), "Panel's Files shows the open files panel")
   end
 
-  -- the Game bar's window dropdown lists the sizes, and its check box Turn, beside it, swaps the window's width and height at Play,
+  -- the Game bar's dropdown lists the screens, and its check box Turn, beside it, swaps the window's width and height at Play,
   -- as a phone turned (DESIGN 14.3)
   test.click(game.x + gameState.playSize.x + gameState.playSize.width / 2, game.y + gameState.playSize.y + gameState.playSize.height / 2)
   test.wait(0.2)

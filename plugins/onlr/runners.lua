@@ -8,6 +8,7 @@ local console = require("console")
 local link = require("link")
 local runtimes = require("runtimes")
 local runnerlink = require("runnerlink")
+local screens = require("screens")
 local format = require("format")
 
 local start, send, cleanup, stop = runnerlink.start, runnerlink.send, runnerlink.cleanup, runnerlink.stop
@@ -121,19 +122,6 @@ ecs.setting.declare({
   description = "Editor tint color applied while playing to distinguish live state from saved files",
   default = "#9C6B3C",
 })
-
--- The sizes of the game's window that Play offers (DESIGN 12.1): the manifest's own, then others, as a phone's, each led by its
--- size, which the Game bar's narrow dropdown shows first (DESIGN 13.1). The project's
--- setting playSize keeps the chosen size as "WIDTHxHEIGHT".
-runners.SIZES = {
-  { label = "Manifest" },
-  { label = "1920×1080", size = "1920x1080" },
-  { label = "1280×720", size = "1280x720" },
-  { label = "360×800 phone", size = "360x800" },
-  { label = "390×844 phone", size = "390x844" },
-  { label = "800×360 phone", size = "800x360" },
-  { label = "768×1024 tablet", size = "768x1024" },
-}
 
 -- While a game plays, the frames around the panels take the tint, for this run only, through OpenECS's run layer of settings: the
 -- user's colour comes back at its end.
@@ -290,6 +278,48 @@ local function oweFrames(path)
     if (not path or view.path == path) and view.width >= 1 and view.height >= 1 then
       owe(preview, id)
     end
+  end
+end
+
+-- Tells the preview which window the game gets, the one that the user chose, so each node view draws for it (DESIGN 12.1, 12.3).
+local function sendScreen()
+  if preview and preview.ready then
+    local screen = screens.chosen()
+    send(preview, { type = "screen", width = screen.width, height = screen.height, phone = screen.phone })
+  end
+end
+
+ecs.event.subscribe("onlr.settings", function(_, setting)
+  if setting == "playSize" or setting == "playTurned" then
+    sendScreen()
+    oweFrames()
+  end
+end)
+
+-- The game of a node file on several screens, which the Screens panels show, by their numbers, which no view has.
+---@type table<integer, { path: string, width: integer, height: integer, screens: table[], listen: fun(message: table, block: ffi.cdata*?, size: integer?) }>
+local pictures = {}
+
+local function sendPictures(id)
+  local view = pictures[id]
+  if preview and preview.ready and view then
+    send(preview, { type = "view", id = id, path = view.path, width = view.width, height = view.height, screens = view.screens })
+  end
+end
+
+---Sets the pictures of a node file that a Screens panel shows, each the game's window of another size, and asks the preview to draw them, now
+---and after each change (DESIGN 12.3, 13.16); nil closes them. The preview owes none in a time, as it draws them when it has nothing else to do.
+---@param id integer the panel's number, as newViewId gives one
+---@param view { path: string, width: integer, height: integer, screens: { key: string, x: integer, y: integer, width: integer, height: integer, window: { width: number, height: number, phone: boolean? } }[], listen: fun(message: table, block: ffi.cdata*?, size: integer?) }?
+---the node file, the size of the frame that holds them all and each one's place in it, in pixels; listen gets each frame, and its pixels when
+---the node file loads
+function runners.setPictures(id, view)
+  if view then
+    pictures[id] = view
+    sendPictures(id)
+  elseif pictures[id] then
+    pictures[id] = nil
+    send(preview, { type = "view", id = id, closed = true })
   end
 end
 
@@ -643,8 +673,12 @@ function fromPreview.hello(message)
     ecs.log.info("the preview runs the engine " .. tostring(message.engine))
   end
   sendFiles()
+  sendScreen()
   for id in pairs(runners.views) do
     sendView(id)
+  end
+  for id in pairs(pictures) do
+    sendPictures(id)
   end
   for path, clock in pairs(runners.shaderClocks) do
     runners.setShaderClock(path, clock)
@@ -677,10 +711,20 @@ function fromPreview.frame(message, block, size)
   local runner = assert(preview)
   runner.owed[message.view] = nil
   strikes = 0
-  runners.onView("frame", message, pixelsOf(runner, message, block, size))
-  -- after the frame went to the graphics card, as its memory may be written again then; the runner draws the next while the
-  -- editor shows this one (DESIGN 12.4)
-  send(runner, { type = "shown", id = message.view })
+  local shown = pictures[message.view]
+  if message.width then
+    block, size = pixelsOf(runner, message, block, size)
+  end
+  if not shown then
+    runners.onView("frame", message, block, size)
+  elseif shown.path == message.path then
+    shown.listen(message, block, size)
+  end
+  if message.width then
+    -- after the frame went to the graphics card, as its memory may be written again then; the runner draws the next while the
+    -- editor shows this one (DESIGN 12.4)
+    send(runner, { type = "shown", id = message.view })
+  end
 end
 
 -- The picture of the game's screen of a view whose chosen nodes have a camera, or a message without a size when none has one now (DESIGN

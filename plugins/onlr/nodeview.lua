@@ -18,6 +18,7 @@ local shapetool = require("shapetool")
 local viewdraw = require("nodeviewdraw")
 local viewinput = require("nodeviewinput")
 local viewicons = require("nodeviewicons")
+local screens = require("screens")
 
 -- The graph panel's queries, which graph.lua gives as it loads, as it requires this file: the graph of a kind shown last, and the
 -- focused graph panel (DESIGN 13.9). Until then, there is none. diagrams are queries of the focused panel that draws a component's values:
@@ -85,7 +86,9 @@ ecs.event.declare("overlays", "The node view that had the focus last, or what it
 ---@field press table? active pointer press before a drag begins
 ---@field live boolean? whether the view shows the running game
 ---@field background string? the project's background, as "#rrggbb", from the last frame; black until one came
----@field screen {name: string, width: number, height: number}? the running game's screen, from its last frame, with the name of its frame
+---@field screen onlr.GameScreen? the game's screen, from the last frame: the running game's, or the one that the chosen window gives it
+---@field screenNext onlr.editor.Screen? the screen that the view shows the whole of once a frame has it, as one that was just chosen in the
+---Screens panel
 ---@field markers table? the nodes without bounds, by their icons, which nodeviewicons.lua keeps
 ---@field pointerX number? where the pointer is over the view, in layout units; nil while it is not
 ---@field pointerY number?
@@ -553,6 +556,7 @@ View.dropPlace = viewinput.dropPlace
 View.ghostAt = viewinput.ghostAt
 View.drop = viewinput.drop
 View.fit = viewinput.fit
+View.fitScreen = viewinput.fitScreen
 View.glideTo = viewinput.glideTo
 View.stopGlide = viewinput.stopGlide
 View.cancelDrag = viewinput.cancelDrag
@@ -1026,6 +1030,26 @@ local function overlaid()
   return focused and views[focused.panel] and focused or select(2, next(views))
 end
 
+---Shows the whole of the chosen screen in the node view of a workspace, at once, or when the preview drew it (DESIGN 13.16).
+---@param workspace integer
+local function showScreen(workspace)
+  local view
+  for _, each in pairs(views) do
+    if each.visible and not each.live and each.panel.workspace == workspace and (each == focused or not view) then
+      view = each
+    end
+  end
+  if not view then
+    return
+  end
+  local wanted, screen = screens.chosen(), view.screen
+  if screen and screen.window.width == wanted.width and screen.window.height == wanted.height then
+    view:fitScreen()
+  else
+    view.screenNext = wanted
+  end
+end
+
 ---Shows an overlay in the node view that had the focus last, or leaves it out (DESIGN 13.3).
 ---@param id string
 ---@param on boolean
@@ -1234,6 +1258,7 @@ local part = {
   toggleMarks = toggleMarks,
   startPick = startPick,
   pick = pick,
+  showScreen = showScreen,
   picking = function()
     return picking
   end,

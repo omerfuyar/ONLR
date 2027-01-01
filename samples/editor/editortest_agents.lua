@@ -183,6 +183,8 @@ return {
     check(not read("nodes/start.lua"):find("posX = 7,", 1, true), "which the node file does not get")
     has(tool("onlr_takeGamePicture", "{}"), '"image/png"', "a picture of the game is one that the agent sees")
     has(tool("onlr_takePicture", '{"file":"start"}'), '"image/png"', "and so is one of a node file")
+    has(tool("onlr_takePicture", '{"file":"start","options":{"screen":"390x844"}}'), '"image/png"', "also on a phone's screen")
+    has(tool("onlr_takePicture", '{"file":"start","options":{"screen":"large"}}'), "a size such as 390x844", "a screen that is no size is told")
     help.write("components/steered.lua", 'local Steered = {}\nfunction Steered:update() error("out of fuel") end\nreturn Steered\n')
     local halted = tool("onlr_runGame", '{"steps":[{"seconds":1}]}')
     has(halted, '"stopped":"error"', "an error of the game ends the run")

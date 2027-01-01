@@ -7,7 +7,8 @@ local part = ...
 local link = part("link")
 local treeview = part("treeview")
 local shaderview = part("shaderview")
-local ordered, mark = treeview.ordered, treeview.mark
+local gamescreen = part("gamescreen")
+local ordered, mark, loadEditor = treeview.ordered, treeview.mark, treeview.loadEditor
 
 local onlr = require("onlr")
 local data = require("onlr.library.data")
@@ -55,30 +56,11 @@ local preview = {}
 ---@field extents table<onlr.Node, table> where each node draws, as a rectangle in the world, so a view draws only the nodes in it;
 ---the preview drops a node's, and those of the nodes under it, when its place or its values change (DESIGN 12.4)
 ---@field camera onlr.CameraPicture? the picture of the game's screen, while the editor has room for one (DESIGN 12.3)
+---@field pictures onlr.WindowPicture[]? what it draws in place of its nodes, for a Screens panel: the game on several screens (DESIGN 12.3)
+---@field nextPicture integer? the one of them to draw next into a frame that is begun
+---@field picturesAt number? when the next frame of them may be drawn
 
----The picture of the game's screen beside a view's frames, while a camera is among the view's chosen nodes (DESIGN 12.3, 13.3): what a
----game that starts with the view's node file shows first, as far as the node view knows. treeview.draw takes it as a view of its own.
----@class onlr.CameraPicture
----@field game true
----@field most { width: integer, height: integer } the most pixels that it may take, as the editor has room for
----@field x number 0, the screen's corner
----@field y number 0
----@field zoom number
----@field width integer
----@field height integer
----@field overlays table no marks
----@field dirty boolean it must be drawn again: the nodes, the choice or the room changed, not the view's place
----@field shown boolean? the editor has one
----@field inFlight integer how many of its frames the editor has not taken yet
----@field memory onlr.memory.region?
----@field slot integer?
----@field canvas love.Canvas?
----@field swapped love.Canvas?
----@field keepOrder boolean
----@field orders table?
-
----@type table<integer, onlr.View>
-local views = {}
+local views = gamescreen.views
 
 -- A node of a view by its path of ids, which the editor knows it by.
 local function pathOf(node)
@@ -87,20 +69,6 @@ end
 
 local function send(message, block)
   link.send(message, block)
-end
-
--- Calls loadEditor on a node's components, in the order that they load, so one finds those that it needs ready (DESIGN 6.5).
--- A loadEditor that fails marks its node, as a drawEditor does, and the others go on.
-local function loadEditor(node)
-  for _, r in ipairs(node._records) do
-    local c = r.component
-    if c.loadEditor then
-      local ok, err = pcall(c.loadEditor, c)
-      if not ok then
-        mark(node, tostring(err))
-      end
-    end
-  end
 end
 
 -- A view's nodes changed, so it is drawn again, and so is its picture of the game's screen; with order, the order of drawing may have
@@ -183,8 +151,8 @@ local function load(view)
       end
       loadEditor(entry.node)
     end
-  else
-    -- the editor names the file and the line itself, so the message has neither
+  elseif not view.pictures then
+    -- the node view of the file says so, and not a Screens panel beside it; the editor names the file and the line itself, so the message has neither
     local message, at = tostring(root), view.path .. ": "
     local file, line, rest = message:match("^([^:\n]+):(%d+): (.*)$")
     if not rest and message:sub(1, #at) == at then
@@ -207,56 +175,27 @@ end
 local topLoaded = false
 ---@type table<string, boolean>?
 local topFiles
----@type string? the top node's file, as the manifest names it
-local topPath
--- The top node with all under it, around the nodes of the pictures of the game's screen, such as a score that every level shows (DESIGN
--- 12.3): made for the first picture, false when it does not load, and let go when no view has a picture, or when its files change.
-local topTree ---@type onlr.Node|false|nil
-
-local function dropTop()
-  if topTree then
-    life.finish(topTree, data)
-  end
-  topTree = nil
-end
-
-local function topOf(view)
-  if not topPath or view.path == topPath then
-    return nil
-  end
-  if topTree == nil then
-    local ok, root = pcall(build.file, topPath, true)
-    topTree = ok and root or false
-    for _, entry in ipairs(topTree and ordered(topTree) or {}) do
-      loadEditor(entry.node)
-    end
-  end
-  return topTree or nil
-end
 
 local function readTop()
-  dropTop()
-  topLoaded, topPath = true, nil
+  topLoaded = true
   topFiles = { ["manifest.lua"] = true }
-  onlr.setScreenSize(nil, nil)
+  gamescreen.setTop(nil)
   onlr.setTranslator(nil)
   local okManifest, manifest = pcall(data.read, "manifest.lua")
   local path = okManifest and type(manifest) == "table" and type(manifest.topNode) == "string" and manifest.topNode ~= "" and manifest.topNode or nil
   if not path then
     return
   end
-  topPath = path
   topFiles[path] = true
   local ok, root = pcall(build.file, path, true)
-  if ok then
-    -- the size that the game gets from the top node's onlr.screen, which the preview never enables, so a camera's frame shows what the
-    -- camera shows (DESIGN 11.10)
-    for _, r in ipairs(root._active and root._records or {}) do
-      local c = r.component ---@type table
-      if r.enabled and r.type.name == "onlr.screen" then
-        onlr.setScreenSize(c:getGameSize())
-      end
+  local screen ---@type table?
+  for _, r in ipairs(ok and root._active and root._records or {}) do
+    if r.enabled and r.type.name == "onlr.screen" then
+      screen = r.component
     end
+  end
+  gamescreen.setTop(path, screen --[[@as onlr.screen?]])
+  if ok then
     for _, entry in ipairs(ordered(root)) do
       topFiles[entry.node._file or path] = true
       topFiles[entry.node._base or path] = true
@@ -327,40 +266,26 @@ local function sendBounds(view)
   send(message)
 end
 
--- Draws a tree by treeview.draw, and gives whether it did: a draw that failed leaves LÖVE as it was before, and its error in place of
--- the pixels.
-local function drawTree(...)
-  local depth = love.graphics.getStackDepth()
-  local ok, data, failed = pcall(treeview.draw, ...)
-  if not ok then
-    while love.graphics.getStackDepth() > depth do
-      love.graphics.pop()
-    end
-    love.graphics.setCanvas()
-  end
-  return ok, data, failed
-end
-
 -- Draws a view into its canvas, and sends its pixels as a frame (DESIGN 12.4).
 local function draw(view)
   view.dirty = false
   view.keepOrder = true
-  local ok, data, failed = drawTree(view, view.root, next(view.hidden) and function(node)
+  local ok, pixels, failed = treeview.guarded(treeview.draw, view, view.root, next(view.hidden) and function(node)
     return view.hidden[node._path] == true
   end or nil, function(node)
     return view.chosen[node._path] == true
   end)
   if not ok then
     view.boundsDue, view.boundsChanged = false, nil
-    send({ type = "error", view = view.id, path = view.path, file = view.path, message = tostring(data) })
+    send({ type = "error", view = view.id, path = view.path, file = view.path, message = tostring(pixels) })
     return
   end
-  if not data then
+  if not pixels then
     return
   end
   view.inFlight = view.inFlight + 1
   link.sendFrame(view, { type = "frame", view = view.id, path = view.path, width = view.canvas:getWidth(), height = view.canvas:getHeight(),
-    x = view.x, y = view.y, zoom = view.zoom, background = view.background }, data)
+    x = view.x, y = view.y, zoom = view.zoom, background = view.background, screen = gamescreen.screen() }, pixels)
   -- a drawEditor moved nodes under its own, as a layout does: their bounds go too, and the view is drawn again, as it may have drawn some
   -- of them before, or passed over them where they were (DESIGN 6.5)
   for node in pairs(view.arranged or {}) do
@@ -376,103 +301,6 @@ local function draw(view)
   if view.boundsDue or view.boundsChanged then
     sendBounds(view)
   end
-end
-
--- Whether a camera that a game would start with is among a view's chosen nodes: it is on, and its node and those above it are active.
-local function cameraChosen(view)
-  for path in pairs(view.chosen) do
-    local node = view.scope and view.scope.nodes[path]
-    for _, r in ipairs(node and node._records or {}) do
-      if r.enabled and r.type.name == "onlr.camera.view" then
-        local above = node
-        while above and above._active do
-          above = above._parent
-        end
-        if not above then
-          return true
-        end
-      end
-    end
-  end
-  return false
-end
-
-local function never()
-  return false
-end
-
--- Draws the picture of the game's screen of a view, and sends it, or tells the editor that there is none (DESIGN 12.3). It is the game's
--- tree (DESIGN 5): the top node's, with the view's nodes as its last child while it draws, through the cameras, with every node that the
--- user hid in the node view, and none of what only the editor shows.
-local function drawCamera(view)
-  local camera, root = view.camera, view.root
-  camera.dirty = false
-  if not root or not cameraChosen(view) then
-    if camera.shown then
-      camera.shown = false
-      send({ type = "camera", view = view.id, path = view.path })
-    end
-    return
-  end
-  -- the game's screen, as large as the room lets it be
-  local screenWidth, screenHeight = onlr.getScreenSize()
-  camera.zoom = math.min(camera.most.width / screenWidth, camera.most.height / screenHeight)
-  camera.width = math.max(1, math.floor(screenWidth * camera.zoom + 0.5))
-  camera.height = math.max(1, math.floor(screenHeight * camera.zoom + 0.5))
-  local top = topOf(view)
-  if top then
-    root._parent = top
-    top._children[#top._children + 1] = root
-  end
-  local ok, data, failed = drawTree(camera, top or root, nil, never)
-  if top then
-    root._parent = nil
-    top._children[#top._children] = nil
-  end
-  if not ok or not data then
-    return
-  end
-  camera.shown = true
-  camera.inFlight = camera.inFlight + 1
-  link.sendFrame(camera, { type = "camera", view = view.id, path = view.path, width = camera.width, height = camera.height }, data)
-  if failed then
-    -- a node that failed only here, as in a camera, shows so in the view
-    view.boundsDue = true
-  end
-end
-
--- Lets go of a view's picture of the game's screen, and of the top node around it when no other view has one.
-local function dropCamera(view)
-  if view.camera then
-    link.dropMemory(view.camera)
-    view.camera = nil
-  end
-  for _, other in pairs(views) do
-    if other.camera then
-      return
-    end
-  end
-  dropTop()
-end
-
--- Gives a view the room for its picture of the game's screen that the editor has, or takes the picture away when there is none, as with
--- the node view's Marks off (DESIGN 13.3).
-local function setCamera(view, most)
-  local camera = view.camera
-  if not most then
-    if camera and camera.shown then
-      send({ type = "camera", view = view.id, path = view.path })
-    end
-    dropCamera(view)
-    return
-  end
-  if not camera then
-    camera = { game = true, x = 0, y = 0, zoom = 1, width = 0, height = 0, overlays = { marks = false }, keepOrder = true, inFlight = 0,
-      dirty = true, most = most }
-    view.camera = camera
-  end
-  camera.dirty = camera.dirty or camera.most.width ~= most.width or camera.most.height ~= most.height
-  camera.most = most
 end
 
 -- A declaration as the editor gets it: its kind, default and options, and for a group its fields in their order.
@@ -753,6 +581,19 @@ function handlers.change(message)
   end
 end
 
+-- The window that the game gets, such as a phone's, which the Game bar or a Screens panel chose (DESIGN 12.1): what stands at a side of the screen
+-- is elsewhere in it, so every node view is drawn again, with all its bounds. A Screens panel's pictures have windows of their own.
+function handlers.screen(message)
+  gamescreen.setWindow(message)
+  for _, view in pairs(views) do
+    if not view.pictures then
+      view.extents = setmetatable({}, { __mode = "k" })
+      view.boundsDue = true
+      touch(view)
+    end
+  end
+end
+
 -- Which node file to draw, from where, and at what size. A view that is closed is forgotten.
 function handlers.view(message)
   local view = views[message.id]
@@ -761,9 +602,9 @@ function handlers.view(message)
       setGhost(view, false)
       forget(view)
       link.dropMemory(view)
-      dropCamera(view)
+      views[message.id] = nil
+      gamescreen.close(view)
     end
-    views[message.id] = nil
     return
   end
   if not view then
@@ -804,13 +645,14 @@ function handlers.view(message)
       view.camera.dirty = true
     end
   end
+  gamescreen.setPictures(view, message.screens)
   -- a view is made again only for another file, so a file that does not load is not read again at each pan and zoom
   ensureTop()
   if view.path ~= view.loaded then
     load(view)
   end
   if message.camera ~= nil then
-    setCamera(view, message.camera or nil)
+    gamescreen.setCamera(view, message.camera or nil)
   end
   if message.ghost ~= nil then
     setGhost(view, message.ghost)
@@ -949,14 +791,23 @@ local function run()
     if link.closed then
       return 0
     end
-    local moving = false
+    local moving, waiting = false, false
     for _, view in pairs(views) do
       -- a chosen node moves only when the editor took every frame, so a slow editor gets fewer steps (DESIGN 6.5)
       if view.inFlight == 0 then
         move(view, love.timer.getTime())
       end
       moving = moving or view.moved ~= nil
-      if view.dirty and view.inFlight < link.IN_FLIGHT then
+      if view.pictures then
+        -- a Screens panel asks for its pictures alone
+        view.boundsDue, view.boundsChanged = false, nil
+        local now = love.timer.getTime()
+        if view.inFlight < link.IN_FLIGHT and gamescreen.picturesDue(view, now) then
+          gamescreen.drawPictures(view, now)
+          busy = true
+        end
+        waiting = waiting or view.dirty
+      elseif view.dirty and view.inFlight < link.IN_FLIGHT then
         draw(view)
         busy = true
       elseif (view.boundsDue or view.boundsChanged) and not view.dirty then
@@ -964,14 +815,14 @@ local function run()
         sendBounds(view)
       end
       if view.camera and view.camera.dirty and view.camera.inFlight < link.IN_FLIGHT then
-        drawCamera(view)
+        gamescreen.drawCamera(view)
         busy = true
       end
     end
     local drew, timed = shaderview.step(love.timer.getTime())
     busy, moving = busy or drew, moving or timed
     if not busy then
-      link.wait(moving and 1 / MOVES / 2 or 0.05)
+      link.wait((moving or waiting) and 1 / MOVES / 2 or 0.05)
     end
   end
 end

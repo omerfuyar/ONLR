@@ -12,6 +12,7 @@ local stringBuffer = require("string.buffer")
 local hints = require("hints")
 local links = require("links")
 local runtimes = require("runtimes")
+local screens = require("screens")
 
 local runnerlink = {}
 
@@ -141,13 +142,21 @@ function runnerlink.start(mode, startPath, held)
   if startPath then
     command[#command + 1] = "--onlr-start=" .. startPath
   end
-  -- the size of the window that Play chose, for this run only: the manifest keeps its own; the preview's is the manifest's
-  local size = held and held.size or not held and mode == "game" and project.setting("playSize") or mode == "preview" and runnerlink.previewSize() or nil
-  if type(size) == "string" then
+  -- the size of the window that the user chose, for this run only: the manifest keeps its own; the preview's is the manifest's
+  local size ---@type string?
+  if mode == "preview" then
+    size = runnerlink.previewSize()
+  elseif held then
+    size = held.size
+  else
+    local chosen = screens.chosen().key
+    size = chosen ~= "manifest" and chosen or nil
+  end
+  if size then
     command[#command + 1] = "--onlr-size=" .. size
   end
   -- the Game bar's Turn and Touch, for this run only (DESIGN 14.3)
-  if held and held.turned or not held and mode == "game" and project.setting("playTurned") == true then
+  if held and held.turned or not held and mode == "game" and screens.turned() then
     command[#command + 1] = "--onlr-turn=1"
   end
   if held and held.touch or not held and mode == "game" and project.setting("playTouch") == true then

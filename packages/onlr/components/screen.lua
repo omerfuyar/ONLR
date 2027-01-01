@@ -158,13 +158,20 @@ function Screen:getGameSize()
   return push:getDimensions()
 end
 
+-- Not called by scripts: where the window shows the game now, as placeFor gives it, which the editor's runner tells the node view (DESIGN 12.3).
+---@return number x, number y, number scaleX, number scaleY
+function Screen:_place()
+  local width, height = self:getGameSize()
+  local windowWidth, windowHeight = window.size()
+  return Screen.placeFor(width, height, self.pixelPerfect, self.stretched, windowWidth, windowHeight)
+end
+
 ---The part of the game's screen that a phone leaves free, in the game's pixels, as onlr.getSafeArea gives it: a bar beside the game may take
 ---all that the phone hides.
 ---@return number x, number y, number width, number height
 function Screen:getSafeArea()
   local width, height = self:getGameSize()
-  local windowWidth, windowHeight = window.size()
-  local x, y, sx, sy = Screen.placeFor(width, height, self.pixelPerfect, self.stretched, windowWidth, windowHeight)
+  local x, y, sx, sy = self:_place()
   if sx <= 0 or sy <= 0 then
     return 0, 0, width, height
   end

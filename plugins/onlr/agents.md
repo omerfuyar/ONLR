@@ -10,4 +10,4 @@ A game is a tree of nodes. A node has a name, a place and components, such as `o
 - Name a node by its name, by `Player/Gun` when several have that name, or by its path from `onlr_listNodes`.
 - A tool that fails changes nothing and says why. One that succeeds has written the files, and there is no undo: commit to git before a large change.
 - After a change, call `onlr_check`. Then play: `onlr_playGame` with steps such as `{ "seconds": 1, "keys": ["right"], "picture": ".onlr/shot.png" }`. Look at the pictures, and read the console that it gives. `.onlr/` is in no export and not in git, so it is the place for them. The game stands still between calls, so `onlr_runGame` goes on where it was, `onlr_listGameNodes` and `onlr_describeGameNode` tell what is in it, and `onlr_setInGame` tries a value.
-- `onlr_takePicture` shows a node file without playing it.
+- `onlr_takePicture` shows a node file without playing it, and with its option `screen`, such as `390x844`, how a menu looks on a phone.

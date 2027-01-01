@@ -1,5 +1,9 @@
--- The times of the last frames over the game's window (DESIGN 12.6): a small graph at its top right, of the game that the editor plays,
--- while the setting onlr.frameTimesInGame is on. No project holds the runner's files, so an exported game never shows it.
+-- What the editor draws over the window of the game that it plays: what the phone at whose size it plays hides (DESIGN 14.3), and a small graph
+-- at the top right, of the times of the last frames, while the setting onlr.frameTimesInGame is on (DESIGN 12.6). No project holds the
+-- runner's files, so an exported game never shows either.
+
+local part = ...
+local phone = part("phone")
 
 local overlay = {}
 
@@ -12,23 +16,10 @@ local UPDATE, DRAW = { 0.153, 0.667, 0.882 }, { 0.933, 0.42, 0.678 }
 
 local font
 
----Draws the graph over what the game drew, and leaves the game's state of drawing as it was.
 ---@param updates number[] the time of update in each of the last frames, in milliseconds, the oldest first
 ---@param draws number[] the time of draw in each
-function overlay.draw(updates, draws)
+local function drawTimes(updates, draws)
   local g = love.graphics
-  -- the game may have left anything set, so each state that touches this drawing is set by hand: reset would also change LÖVE's default filter
-  g.push("all")
-  g.origin()
-  g.setCanvas()
-  g.setShader()
-  g.setScissor()
-  g.setStencilTest()
-  g.setDepthMode()
-  g.setMeshCullMode("none")
-  g.setColorMask()
-  g.setWireframe(false)
-  g.setBlendMode("alpha")
   font = font or g.newFont(12)
   g.setFont(font)
   local text = ("%d fps"):format(love.timer.getFPS())
@@ -52,6 +43,32 @@ function overlay.draw(updates, draws)
   g.rectangle("fill", x + PAD, bottom - HEIGHT / 2, BARS * BAR, 1)
   g.setColor(1, 1, 1)
   g.printf(text, x + PAD + BARS * BAR + PAD, y + PAD + (HEIGHT - font:getHeight()) / 2, textWidth, "right")
+end
+
+---Draws over what the game drew, and leaves the game's state of drawing as it was.
+---@param on onlr.Phone? the phone at whose size the game plays
+---@param updates number[]? the time of update in each of the last frames, in milliseconds, the oldest first; nil for no graph
+---@param draws number[]? the time of draw in each
+function overlay.draw(on, updates, draws)
+  local g = love.graphics
+  -- the game may have left anything set, so each state that touches this drawing is set by hand: reset would also change LÖVE's default filter
+  g.push("all")
+  g.origin()
+  g.setCanvas()
+  g.setShader()
+  g.setScissor()
+  g.setStencilTest()
+  g.setDepthMode()
+  g.setMeshCullMode("none")
+  g.setColorMask()
+  g.setWireframe(false)
+  g.setBlendMode("alpha")
+  if on then
+    phone.draw(on, g.getDimensions())
+  end
+  if updates and draws then
+    drawTimes(updates, draws)
+  end
   g.pop()
 end
 

@@ -4,7 +4,6 @@
 -- and the part of the screen that a phone leaves free.
 local check = require("check")
 local onlr = require("onlr")
-local window = require("onlr.library.window")
 
 -- The window's pixels, as LÖVE shows them at the end of the frame.
 local function capture()
@@ -96,7 +95,8 @@ local function anchors(screen)
 
   -- A phone's notch hides 40 of the window's pixels at the left and 20 at the bottom, half as many of the game's.
   check.equal({ onlr.getSafeArea() }, { 0, 0, 320, 180 }, "on a computer the whole screen is free")
-  window.as = { left = 40, top = 0, right = 0, bottom = 20 }
+  local computer = love.window.getSafeArea
+  love.window.getSafeArea = function() return 40, 0, 600, 340 end
   check.equal({ onlr.getSafeArea() }, { 20, 0, 300, 170 }, "the part that a phone leaves free, in the game's pixels")
   check.equal(place(find("Hearts")), { 25, 155, 30, 10 }, "an anchor stays clear of it")
   check.equal(place(back), { 0, 0, 320, 180 }, "and one without Safe area covers it")
@@ -107,7 +107,7 @@ local function anchors(screen)
   check.equal({ onlr.getSafeArea() }, { 0, 0, 160, 170 }, "a bar beside the game takes what the phone hides")
   screen.width = 320
   screen:getGameSize()
-  window.as = nil
+  love.window.getSafeArea = computer
 
   -- Under a camera, a side of what the camera shows.
   local world = tree.newNode("World")
