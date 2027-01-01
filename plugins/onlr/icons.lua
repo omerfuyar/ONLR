@@ -37,6 +37,8 @@ local ICONS = {
   place = [[<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 14.5C5 11 3.5 8.8 3.5 6.5a4.5 4.5 0 0 1 9 0c0 2.3-1.5 4.5-4.5 8z"/><circle cx="8" cy="6.5" r="1.5" fill="currentColor" stroke="none"/></svg>]],
   -- upward arrow into a bar, for applying an instance's changes to its base (DESIGN 13.5)
   apply = [[<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h10"/><path d="M8 14V6"/><path d="M4.5 9.5L8 6l3.5 3.5"/></svg>]],
+  -- six dots, for dragging a list item to another place (DESIGN 13.4, 13.10)
+  grip = [[<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" stroke="none"><circle cx="5.5" cy="3.5" r="1.4"/><circle cx="10.5" cy="3.5" r="1.4"/><circle cx="5.5" cy="8" r="1.4"/><circle cx="10.5" cy="8" r="1.4"/><circle cx="5.5" cy="12.5" r="1.4"/><circle cx="10.5" cy="12.5" r="1.4"/></svg>]],
 }
 
 for name, rows in pairs(ICONS) do

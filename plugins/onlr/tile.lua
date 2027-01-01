@@ -292,6 +292,37 @@ function tile.resizeTileset(path, key, value, label)
   local newSpacing = updates.spacing or (tonumber(current.spacing) or 0)
   local geomChanged = oldTs ~= nil and oldTs.count > 0
     and (newW ~= oldTs.tileWidth or newH ~= oldTs.tileHeight or newMargin ~= oldTs.margin or newSpacing ~= oldTs.spacing)
+  local scaleX = oldTs and oldTs.tileWidth > 0 and (newW / oldTs.tileWidth) or 1
+  local scaleY = oldTs and oldTs.tileHeight > 0 and (newH / oldTs.tileHeight) or 1
+  local sizeChanged = scaleX ~= 1 or scaleY ~= 1
+
+  local function scaleTileShapes(shapes)
+    if type(shapes) ~= "table" or not sizeChanged then
+      return
+    end
+    local rScale = math.min(scaleX, scaleY)
+    for _, shape in ipairs(shapes) do
+      if type(shape) == "table" then
+        if shape.kind == "rectangle" then
+          shape.x = (shape.x or 0) * scaleX
+          shape.y = (shape.y or 0) * scaleY
+          shape.width = (shape.width or 0) * scaleX
+          shape.height = (shape.height or 0) * scaleY
+        elseif shape.kind == "circle" then
+          shape.x = (shape.x or 0) * scaleX
+          shape.y = (shape.y or 0) * scaleY
+          shape.radius = (shape.radius or 0) * rScale
+        elseif type(shape.points) == "table" then
+          for _, pt in ipairs(shape.points) do
+            if type(pt) == "table" then
+              pt.x = (pt.x or 0) * scaleX
+              pt.y = (pt.y or 0) * scaleY
+            end
+          end
+        end
+      end
+    end
+  end
 
   local newCols, newRows, newCount = 0, 0, 0
   if geomChanged and oldTs and newW >= 1 and newH >= 1 and newMargin >= 0 and newSpacing >= 0 then
@@ -370,6 +401,9 @@ function tile.resizeTileset(path, key, value, label)
               end
             end
             entry.animation = #frames > 0 and frames or nil
+          end
+          if type(entry.shapes) == "table" then
+            scaleTileShapes(entry.shapes)
           end
           if entry.properties or entry.animation or entry.shapes then
             remapped[#remapped + 1] = entry

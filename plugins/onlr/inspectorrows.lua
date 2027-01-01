@@ -525,6 +525,62 @@ local function shiftListLocks(file, paths, listKey, places)
   end
 end
 
+-- Moves list-item lock keys when an item is reordered within each node's list (DESIGN 13.4).
+---@param listKey onlr.editor.Key
+---@param fromPlaces integer[]
+---@param destPlaces integer[]
+local function moveListLocks(file, paths, listKey, fromPlaces, destPlaces)
+  local all = format.copy(lockedValues())
+  local byNode = type(all[file]) == "table" and all[file] or nil
+  if not byNode then
+    return
+  end
+  local changed = false
+  for i, path in ipairs(paths) do
+    local fromIdx, destIdx = fromPlaces[i], destPlaces[i]
+    local keys = type(byNode[path]) == "table" and byNode[path] or nil
+    if keys and fromIdx and destIdx and fromIdx ~= destIdx then
+      local prefix = keyOn(listKey, path) .. "#"
+      local n = #prefix
+      local updated, nodeChanged = {}, false
+      for k, on in pairs(keys) do
+        if on then
+          if #k > n and k:sub(1, n) == prefix then
+            local numStr, rest = k:sub(n + 1):match("^(%d+)(.*)$")
+            local idx = numStr and tonumber(numStr)
+            if idx and (rest == "" or rest:sub(1, 1) == "." or rest:sub(1, 1) == "#") then
+              local newIdx = idx
+              if idx == fromIdx then
+                newIdx = destIdx
+              elseif fromIdx < destIdx and idx > fromIdx and idx <= destIdx then
+                newIdx = idx - 1
+              elseif destIdx < fromIdx and idx >= destIdx and idx < fromIdx then
+                newIdx = idx + 1
+              end
+              updated[prefix .. newIdx .. rest] = true
+              if newIdx ~= idx then
+                nodeChanged = true
+              end
+            else
+              updated[k] = true
+            end
+          else
+            updated[k] = true
+          end
+        end
+      end
+      if nodeChanged then
+        changed = true
+        byNode[path] = next(updated) and updated or nil
+      end
+    end
+  end
+  if changed then
+    all[file] = next(byNode) and byNode or nil
+    project.setSetting("lockedValues", all)
+  end
+end
+
 -- Locks the value, or each of a row's, on every node, or unlocks them on every node while one has one locked.
 ---@param key onlr.editor.Key|onlr.editor.Key[]
 local function toggleLock(file, paths, key)
@@ -1083,9 +1139,18 @@ end
 -- lock: the value's lock, at the row's start, for a component's property and a node's own field; a locked value's controls are dimmed
 -- and take nothing, nor a drop (DESIGN 13.4). key is the value's (resolve.keyOf), after its type's name in a node file.
 -- A node of the running game has the same rows, with a Keep in place of the locks, the marks and the resets (12.6).
+---@class onlr.editor.ListReorder
+---@field dragId string
+---@field rowId string
+---@field onDrag fun(): string?, any
+---@field onDragOver fun(dataType: string, value: any, x: number, y: number, where: "before"|"after"|nil): boolean?
+---@field onDrop fun(dataType: string, value: any, x: number, y: number, where: "before"|"after"|nil)
+---@field onMenu fun()
+
 ---@param lock onlr.editor.Lock?
 ---@param key onlr.editor.Key?
-function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove, lock, key)
+---@param reorder onlr.editor.ListReorder?
+function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove, lock, key, reorder)
   local running = subject.running
   local name = title or format.words(decl.name or "")
   local description = decl.options and decl.options.description
@@ -1222,7 +1287,52 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
       -- where the chosen nodes' lists differ, the items that all of them have, each at its own place in each list, as the owner chose on
       -- 2026-12-28 (DESIGN 13.4)
       local items, others = itemsOf(decl, value, running and 1 or #subject.paths)
-      for _, item in ipairs(items) do
+      local canReorder = not running and not self.locked and #items > 1
+      local function moveListItem(fromItem, toItem, where)
+        if not fromItem or not toItem or fromItem.mark == toItem.mark then
+          return
+        end
+        if key then
+          local fromPlaces, destPlaces = {}, {}
+          for ni = 1, #subject.paths do
+            local f, t = fromItem.places[ni], toItem.places[ni]
+            if f and t then
+              local d = where == "after" and t + 1 or t
+              if f < d then
+                d = d - 1
+              end
+              fromPlaces[ni], destPlaces[ni] = f, d
+            end
+          end
+          moveListLocks(subject.file, subject.paths, key, fromPlaces, destPlaces)
+        end
+        change(set, value, function(own)
+          local marks = itemMarks(decl, own)
+          local fromPlace, toPlace
+          for place, m in ipairs(marks) do
+            if m == fromItem.mark then
+              fromPlace = place
+            elseif m == toItem.mark then
+              toPlace = place
+            end
+          end
+          if not fromPlace or not toPlace then
+            return copy(own)
+          end
+          local dest = where == "after" and toPlace + 1 or toPlace
+          if fromPlace < dest then
+            dest = dest - 1
+          end
+          if dest == fromPlace or dest < 1 or dest > #own then
+            return copy(own)
+          end
+          local whole = copy(own)
+          local moved = table.remove(whole, fromPlace)
+          table.insert(whole, dest, moved)
+          return whole
+        end)
+      end
+      for idx, item in ipairs(items) do
         -- an item's id has # and its number, as ui names an element without an id by its parent's and a dot and its place
         local itemId = id .. "#" .. item.places[1]
         local itemKey = key and itemKeyOf(subject.paths, key, item.places)
@@ -1252,11 +1362,36 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
             return whole
           end, live)
         end
+        local itemReorder
+        if canReorder then
+          itemReorder = {
+            dragId = itemId .. ":drag",
+            rowId = itemId .. ":row",
+            onDrag = function()
+              return "onlr.listItem", { listId = id, index = idx }
+            end,
+            onDragOver = function(dataType, v, _, _, where)
+              return dataType == "onlr.listItem" and type(v) == "table" and v.listId == id
+                and v.index ~= idx and v.index ~= (where == "before" and idx - 1 or idx + 1)
+            end,
+            onDrop = function(_, v, _, _, where)
+              if type(v) == "table" and v.listId == id and items[v.index] then
+                moveListItem(items[v.index], item, where)
+              end
+            end,
+            onMenu = function()
+              self.panel:openMenu({
+                { label = "Move up", enabled = idx > 1, onClick = function() moveListItem(item, items[idx - 1], "before") end },
+                { label = "Move down", enabled = idx < #items, onClick = function() moveListItem(item, items[idx + 1], "after") end },
+              })
+            end,
+          }
+        end
         rows.rows(self, subject, inner, itemId, decl.item or { kind = "string" }, item.value, setItem, item.title, nil,
           fields.listButton(itemId .. ":remove", "\u{00D7}", itemBlocked and "Unlock this item before removing"
             or differs(value) and "Remove from each node's list" or "Remove", function()
               setItem(nil)
-            end, itemBlocked), itemLock, itemKey)
+            end, itemBlocked), itemLock, itemKey, itemReorder)
       end
       if others > 0 then
         inner[#inner + 1] = ui.text(("%d %s %s not on every node."):format(others, (items[1] and "more " or "") .. (others == 1 and "item" or "items"),
@@ -1294,6 +1429,11 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
     end
     table.insert(inner, 1, inSlot(mark or keep, "heading", lock))
     local section = ui.section(heading, { id = id, gap = 6, grow = (remove or lock) and 1 or nil, tooltip = description, open = self.folded[foldKey] == false,
+      onDrag = reorder and reorder.onDrag or nil,
+      dropBeside = reorder ~= nil,
+      onDragOver = reorder and reorder.onDragOver or nil,
+      onDrop = reorder and reorder.onDrop or nil,
+      onMenu = reorder and reorder.onMenu or nil,
       onChange = function(open)
         self.folded[foldKey] = not open
         self.panel:redraw()
@@ -1327,8 +1467,15 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
     end
     local highlight = mark ~= nil or (not self.inBase and reset ~= false)
     local label = highlight and { { text = name, color = "accent" } } or name
-    out[#out + 1] = property(label, description, { lock and lock.element or false, control, inSlot(mark, "end", lock), reset, inSlot(remove, "end") },
+    local grip = reorder and ui.row({ id = reorder.dragId, slot = "start", padding = 2, tooltip = "Drag to reorder", onDrag = reorder.onDrag }, {
+      ui.icon("onlr.grip", { color = "textDim" }),
+    }) or false
+    local prop = property(label, description, { lock and lock.element or false, grip, control, inSlot(mark, "end", lock), reset, inSlot(remove, "end") },
       drop and self:dropProps(drop))
+    out[#out + 1] = reorder and ui.column({
+      id = reorder.rowId, stretch = true, dropBeside = true,
+      onDragOver = reorder.onDragOver, onDrop = reorder.onDrop, onMenu = reorder.onMenu,
+    }, { prop }) or prop
   end
 end
 

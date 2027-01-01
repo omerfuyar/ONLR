@@ -242,8 +242,8 @@ ecs.panel.registerType(ui.panelType({
 -- The inspector's part
 
 -- The properties that the packages read, which Add property offers first (DESIGN 11.7, 11.18).
+-- Collision is edited in the Collision card above rather than duplicated as a collidable property.
 local SUGGESTED = {
-  { name = "collidable", value = true, label = "collidable: on or off", tooltip = "Marks tile solid for bump, physics, and astar pathfinding" },
   { name = "cost", value = 1, label = "cost: a number", tooltip = "Movement cost multiplier for astar.finder" },
 }
 local KINDS = {
@@ -269,7 +269,7 @@ local function propertyRows(out, id, propsList, set)
   local all, names = {}, {}
   for _, props in ipairs(propsList) do
     for name in pairs(props) do
-      if not all[name] then
+      if name ~= "collidable" and not all[name] then
         all[name] = true
         names[#names + 1] = name
       end
@@ -330,7 +330,7 @@ local function propertyRows(out, id, propsList, set)
     rows[#rows + 1] = ui.row({ gap = 6, align = "center" }, {
       ui.field(name, { id = id .. ":n:" .. name, width = 0, grow = 1, tooltip = "Property name",
         onSubmit = function(text)
-          if text ~= "" and text ~= name then
+          if text ~= "" and text ~= name and text ~= "collidable" then
             set(function(p)
               if p[name] ~= nil then
                 p[text], p[name] = p[name], nil
@@ -356,7 +356,7 @@ local function propertyRows(out, id, propsList, set)
     choices[#choices + 1], adds[#choices + 1] = k.label, { name = nil, value = k.value }
   end
   rows[#rows + 1] = ui.dropdown(0, choices, { id = id .. ":add", placeholder = "Add property", width = 200,
-    tooltip = "Collision and pathfinding read collidable and cost; scripts can read any tile property",
+    tooltip = "Pathfinding reads cost; scripts can read any tile property",
     onChange = function(choice)
       local add = adds[choice]
       local newName = add.name or freeName(all, "property")
@@ -595,8 +595,30 @@ function part.inspect(out, inspector, path)
         total = total + (tonumber(f.duration) or 0)
       end
       animRows[#animRows + 1] = ui.text(("%d %s, %.2fs total"):format(#frames, #frames == 1 and "frame" or "frames", total), { style = STYLES.note })
+      local animListId = "tile:anim:" .. path .. ":" .. tileId
+      local function moveFrame(fromIdx, toIdx, where)
+        local dest = where == "after" and toIdx + 1 or toIdx
+        if fromIdx < dest then
+          dest = dest - 1
+        end
+        if dest == fromIdx or dest < 1 or dest > #frames then
+          return
+        end
+        local nextFrames = copyFrames()
+        local moved = table.remove(nextFrames, fromIdx)
+        table.insert(nextFrames, dest, moved)
+        tile.setTileAnimation(path, tileId, nextFrames, "Move animation frame")
+      end
       for i, frame in ipairs(frames) do
         local rowChildren = {}
+        if #frames > 1 then
+          rowChildren[#rowChildren + 1] = ui.row({
+            id = "tile:anim:drag:" .. i, padding = 2, tooltip = "Drag to reorder frame",
+            onDrag = function()
+              return "onlr.listItem", { listId = animListId, index = i }
+            end,
+          }, { ui.icon("onlr.grip", { color = "textDim" }) })
+        end
         local thumb = tile.thumb(ts, tonumber(frame.tile) or 0, 20)
         if thumb then
           rowChildren[#rowChildren + 1] = ui.image(thumb, { width = 20, height = 20 })
@@ -619,24 +641,6 @@ function part.inspect(out, inspector, path)
             tile.setTileAnimation(path, tileId, nextFrames, "Change frame duration")
           end,
         })
-        rowChildren[#rowChildren + 1] = ui.button("\u{2191}", {
-          id = "tile:anim:up:" .. i, width = 24, disabled = i == 1,
-          tooltip = "Move frame up",
-          onClick = function()
-            local nextFrames = copyFrames()
-            nextFrames[i - 1], nextFrames[i] = nextFrames[i], nextFrames[i - 1]
-            tile.setTileAnimation(path, tileId, nextFrames, "Move animation frame")
-          end,
-        })
-        rowChildren[#rowChildren + 1] = ui.button("\u{2193}", {
-          id = "tile:anim:down:" .. i, width = 24, disabled = i == #frames,
-          tooltip = "Move frame down",
-          onClick = function()
-            local nextFrames = copyFrames()
-            nextFrames[i], nextFrames[i + 1] = nextFrames[i + 1], nextFrames[i]
-            tile.setTileAnimation(path, tileId, nextFrames, "Move animation frame")
-          end,
-        })
         rowChildren[#rowChildren + 1] = ui.button("\u{00D7}", {
           id = "tile:anim:rm:" .. i, width = 24,
           tooltip = "Remove frame",
@@ -646,7 +650,25 @@ function part.inspect(out, inspector, path)
             tile.setTileAnimation(path, tileId, nextFrames, "Remove animation frame")
           end,
         })
-        animRows[#animRows + 1] = ui.row({ gap = 4, align = "center" }, rowChildren)
+        animRows[#animRows + 1] = ui.row({
+          id = "tile:anim:row:" .. i, gap = 4, align = "center",
+          dropBeside = #frames > 1,
+          onDragOver = #frames > 1 and function(dataType, value, _, _, where)
+            return dataType == "onlr.listItem" and type(value) == "table" and value.listId == animListId
+              and value.index ~= i and value.index ~= (where == "before" and i - 1 or i + 1)
+          end or nil,
+          onDrop = #frames > 1 and function(_, value, _, _, where)
+            if type(value) == "table" and value.listId == animListId then
+              moveFrame(value.index, i, where)
+            end
+          end or nil,
+          onMenu = #frames > 1 and function()
+            inspector.panel:openMenu({
+              { label = "Move up", enabled = i > 1, onClick = function() moveFrame(i, i - 1, "before") end },
+              { label = "Move down", enabled = i < #frames, onClick = function() moveFrame(i, i + 1, "after") end },
+            })
+          end or nil,
+        }, rowChildren)
       end
     end
     local picking = tile.pickingAnimation()
