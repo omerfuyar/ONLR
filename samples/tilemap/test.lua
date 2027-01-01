@@ -141,9 +141,11 @@ check.run(function()
   check.equal(pixel(grid, 8, 24), "0 0 0 0", "restoring row assignment clears cell again")
   check.equal(rawget(grid, "_buildCount"), builds0, "row edits update in place without rebuilding the SpriteBatch")
 
-  -- bump.body on the grid's node: neighbouring collidable cells merge into boxes (1 per row of 4 here), at the node's place.
-  -- A box that moves down stops on the top row, whose top is at 8, and the contact names the grid's node.
-  local body = node.components.bump.body --[[@as bump.body]]
+  -- bump.body on its own grid node (GroundBump): neighbouring collidable cells merge into boxes (1 per row of 4 here).
+  -- A box that moves down stops on the top row, whose top is at 8, and the contact names GroundBump.
+  local bumpGround = assert(onlr.tree.find("GroundBump"), "the bump ground node")
+  local bumpGrid = bumpGround.components.onlr.grid --[[@as onlr.grid]]
+  local body = bumpGround.components.bump.body --[[@as bump.body]]
   check.equal(count(body:getBoxes()), 2, "neighbouring collidable cells merge into one box per run")
   local world = onlr.tree.findComponent("bump.world"):get() --[[@as bump.World]]
   check.equal({ world:getRect(boxAt(body, 1, 1)) }, { 16, 8, 64, 16 }, "at the grid's node's place, merged across the row")
@@ -151,7 +153,7 @@ check.run(function()
   box.components.bump.body:move(66, 20)
   check.equal(box.posY, 0, "a bump.body stops on the tiles")
   local others = world:queryRect(66, 8, 8, 1)
-  check.equal(others[1] and others[1].node, node, "and the cell's box names the grid's node")
+  check.equal(others[1] and others[1].node, bumpGround, "and the cell's box names the grid's node")
   check.fails(function()
     body:move(0, 0)
   end, "a grid's", "a grid's body does not move by move")
@@ -195,23 +197,37 @@ check.run(function()
   -- A tile that a script sets collides at once, in bump and in Box2D, where it is: the cell at column 3, row 2 is empty, at 48, 24 in
   -- the world.
   grid:set(3, 2, 1)
+  bumpGrid:set(3, 2, 1)
   check.equal(grid.cells[2], "0 2 1 0", "set writes the row's text, which a save keeps")
   check.equal(count(body:getBoxes()), 3, "a tile that a script puts adds a box")
   local put = world:queryRect(50, 26, 4, 4)
   check.equal(put[1] and put[1].column * 10 + put[1].row, 32, "in the same frame, where it is, with its column and row")
   check.equal(#b:getFixtures(), 3, "and a fixture")
   grid:set(3, 2, 0)
+  bumpGrid:set(3, 2, 0)
   check.equal(count(body:getBoxes()), 2, "a tile that a script takes removes its box")
   check.equal(#world:queryRect(50, 26, 4, 4), 0, "and nothing is there")
   check.equal(#b:getFixtures(), 2, "nor a fixture")
   -- A row that a script writes is read at the grid's next update, which tells the node of each cell that changed.
   grid.cells[2] = "1 2 0 0"
+  bumpGrid.cells[2] = "1 2 0 0"
   check.frames(1)
   check.equal(count(body:getBoxes()), 3, "a row that a script writes collides at the next frame")
   check.equal(#b:getFixtures(), 3, "in Box2D too")
   grid.cells[2] = "0 2 0 0"
+  bumpGrid.cells[2] = "0 2 0 0"
   check.frames(1)
   check.equal(count(body:getBoxes()), 2, "and its tile taken removes its box")
+
+  -- Duplicate flip letters in Grid:set OR cleanly instead of overflowing, and Grid:setProperty rejects NaN/Inf.
+  grid:set(3, 2, 1, "hh")
+  check.equal({ grid:get(3, 2) }, { 1, "h" }, "Grid:set ORs duplicate flip letter 'hh' to 'h'")
+  grid:set(3, 2, 1, "dd")
+  check.equal({ grid:get(3, 2) }, { 1, "d" }, "Grid:set ORs duplicate flip letter 'dd' to 'd' without crashing")
+  grid:set(3, 2, 0)
+  check.fails(function() grid:setProperty("bad", 0 / 0) end, "finite number", "Grid:setProperty rejects NaN")
+  check.fails(function() grid:setProperty("bad", math.huge) end, "finite number", "Grid:setProperty rejects +Inf")
+  check.fails(function() grid:setProperty("bad", -math.huge) end, "finite number", "Grid:setProperty rejects -Inf")
 
   -- What is wrong is an error that names it.
   check.fails(function()
@@ -274,7 +290,11 @@ check.run(function()
   check.equal(flipped[1].points[3].x, 64, "h-flip mirrors x=16 to x=0 (+64 cell offset = 64)")
   shapedNode:addComponent("physics.body", { type = "static" })
   local sc = shapedNode:addComponent("physics.collider", {})
-  local sb = shapedNode:addComponent("bump.body", {})
+  local shapedBump = onlr.tree.newNode("ShapedBump", onlr.tree.root)
+  shapedBump.posX, shapedBump.posY = 200, 100
+  local sbg = shapedBump:addComponent("onlr.grid", { columns = 5, rows = 1, cells = { "1 1 0 2 2h" } })
+  sbg.tileset = shapedTs
+  local sb = shapedBump:addComponent("bump.body", {})
   check.frames(1)
   -- Two adjacent top-half tiles merge into one 32x8 rectangle + 2 individual slope polygons = 3 fixtures & 3 bump boxes
   check.equal(#shapedNode.components.physics.body:get():getFixtures(), 3, "half-tiles merge and slopes stay polygons in Box2D")
@@ -298,6 +318,7 @@ check.run(function()
   check.ok(rollRight.posX > 282, "ball rolls right down h-flipped slope: " .. rollRight.posX)
   rollLeft:destroy()
   rollRight:destroy()
+  shapedBump:destroy()
   shapedNode:destroy()
   check.frames(1)
 
@@ -404,6 +425,7 @@ check.run(function()
 
   -- onlr.parallax: shifts its subtree by a fraction of camera movement relative to origin, and stacks multiplicatively.
   node:setActive(false)
+  bumpGround:setActive(false)
   assert(onlr.tree.find("Top")):setActive(false)
   local camNode = onlr.tree.newNode("ParallaxCam", onlr.tree.root)
   local cam = camNode:addComponent("onlr.camera.view", { posX = 100, posY = 40, width = 64, height = 48 })
@@ -449,6 +471,7 @@ check.run(function()
   check.ok(nb > 0.9 and nr < 0.1 and ng < 0.1, ("nested parallax factor 0.25 scrolls dot2 at quarter speed: %.1f %.1f %.1f"):format(nr, ng, nb))
   camNode:destroy()
   node:setActive(true)
+  bumpGround:setActive(true)
   assert(onlr.tree.find("Top")):setActive(true)
   check.frames(1)
 
@@ -471,14 +494,17 @@ check.run(function()
   local boxesBefore = count(body:getBoxes())
   local fixBefore = #curBody:getFixtures()
   grid.cells[2] = "0 2 0 1"
+  bumpGrid.cells[2] = "0 2 0 1"
   check.ok(grid:getVersion() > vBefore, "getVersion refreshes and increments immediately after a grid.cells edit")
   check.equal(grid:get(4, 2), 1, "get reads the edited cell before Grid:update()")
+  check.equal(bumpGrid:get(4, 2), 1, "bumpGrid reads the edited cell before Grid:update()")
   check.frames(1)
   check.ok(count(body:getBoxes()) ~= boxesBefore and boxAt(body, 4, 2) ~= nil,
     "bump.body receives tileChanged even when get()/getVersion() ran before Grid:update()")
   check.ok(#curBody:getFixtures() ~= fixBefore and node.components.physics.collider:get(4, 2) ~= nil,
     "physics.collider receives tileChanged even when get()/getVersion() ran before Grid:update()")
   grid.cells[2] = "0 2 0 0"
+  bumpGrid.cells[2] = "0 2 0 0"
   check.frames(1)
 
   -- 2. Swapping grid.tileset (with or without dirtying a cell) must not animate against the stale SpriteBatch/tileset.

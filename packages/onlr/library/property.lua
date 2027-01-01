@@ -705,7 +705,8 @@ function property.convert(decl, value, ctx, name, resolve)
       local place = name .. "[" .. i .. "]"
       list[i] = property.convert(decl.item, item, ctx, place, resolve)
       -- a list has no gaps, so an item that names nothing yet is a mistake
-      if item == "" and list[i] == nil then
+      local empty = item == "" or (decl.item.kind == "sound" and type(item) == "table" and (item.path == nil or item.path == ""))
+      if empty and list[i] == nil then
         problem(ctx, place, "it names nothing: choose what it names, or remove it from the list")
       end
     end

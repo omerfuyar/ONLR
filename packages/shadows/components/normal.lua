@@ -6,7 +6,7 @@ require("shadows")
 local Mask = require("shadows.Mask")
 local find = require("shadows.find")
 
----Tangent-space normal map that shades its node's onlr.sprite from lights in the shadows.world above.
+---Normal map that shades its node's onlr.sprite from lights in the shadows.world above.
 ---@class shadows.normal : onlr.Component
 ---@field image love.Image?
 ---@field strength number
@@ -32,10 +32,10 @@ local find = require("shadows.find")
 ---@field private _oy number?
 local Normal = {}
 
-Normal.description = "Shades its node's onlr.sprite with a tangent-space normal map from lights in the shadows.world above."
+Normal.description = "Shades its node's onlr.sprite with a normal map from lights in the shadows.world above."
 Normal.needs = { "onlr.sprite", { "shadows.world", where = "above" } }
 
-Normal.image = onlr.property.image({ description = "Tangent-space normal map image matching the sprite (OpenGL +Y up by default)" })
+Normal.image = onlr.property.image({ description = "Normal map image matching the sprite (OpenGL +Y up by default)" })
 Normal.strength = onlr.property.number(1, { min = 0, max = 1, description = "Normal-map shading intensity (0 is flat, 1 is full relief)" })
 Normal.flipY = onlr.property.bool(false, { description = "Invert the green (Y) channel for DirectX-style normal maps" })
 Normal.layer = onlr.property.string("default", {

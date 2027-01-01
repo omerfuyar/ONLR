@@ -1,6 +1,6 @@
--- The grid's sample (DESIGN 11.7): a layer of tiles on a node that is not at the world's corner, whose red tiles collide with a box
--- of bump and a ball of Box2D, with a flag as a child instance; a top layer, drawn after it by its z, with a flipped tile; and a
--- lift of tiles on a kinematic body, which its node moves.
+-- The grid's sample (DESIGN 11.7): layers of tiles on nodes not at the world's corner, whose red tiles collide with a box
+-- of bump and a ball of Box2D on separate nodes (no conflict warning), with a flag as a child instance; a top layer, drawn
+-- after them by its z, with a flipped tile; and a lift of tiles on a kinematic body, which its node moves.
 ---@type onlr.NodeFile
 return {
   format = 1,
@@ -17,9 +17,6 @@ return {
       posX = 16,
       posY = 8,
       components = {
-        bump = {
-          body = {},
-        },
         onlr = {
           grid = {
             cells = {
@@ -62,6 +59,29 @@ return {
                 },
               },
             },
+          },
+        },
+      },
+    },
+    {
+      id = "m4pb00",
+      name = "GroundBump",
+      posX = 16,
+      posY = 8,
+      components = {
+        bump = {
+          body = {},
+        },
+        onlr = {
+          grid = {
+            cells = {
+              "1 1 1 1",
+              "0 2 0 0",
+              "1 1 1 1",
+            },
+            columns = 4,
+            rows = 3,
+            tileset = "tilesets/tiles.lua",
           },
         },
       },
