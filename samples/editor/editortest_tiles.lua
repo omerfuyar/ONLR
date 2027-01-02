@@ -737,7 +737,33 @@ local function paintTest(test)
     end, 5), "tile 1 shows cost property and Add property dropdown")
     check((test.panel(tileInspector).test.rects or {})["tile:tiles:v:collidable"] == nil,
       "collidable is not duplicated in Properties (Collision card alone holds it)")
-    -- Add a custom boolean property ("On or off") on tile 1 (choices: 1=cost (hidden since set), 2=A text, 3=A number, 4=On or off)
+    -- Add property offers what the project's packages say that they read of a tile, and no package's in a project without it (DESIGN 11.2)
+    test.match(test.call("onlr.declared", "tileProperties"), {}, "no package of the project reads a property of a tile")
+    os.execute(package.config:sub(1, 1) == "\\" and "mkdir packages\\demo" or "mkdir -p packages/demo")
+    help.write("packages/demo/manifest.lua", [[
+return {
+  format = 1, name = "demo", version = "0.1.0", license = "0BSD", description = "Steps",
+  tileProperties = {
+    { name = "cost", value = 1, doc = "What a step costs" },
+    { name = "sound", value = "", doc = "What a step sounds like" },
+    { name = "wrong" },
+  },
+}
+]])
+    check(test.waitUntil(function()
+      return #test.call("onlr.declared", "tileProperties") == 3
+    end, 5), "the package's manifest is read")
+    test.wait(0.2)
+    test.click(inspAt("tile:tiles:add"))
+    test.wait(0.15)
+    local offered = {}
+    for _, item in ipairs(test.menu() or {}) do
+      offered[#offered + 1] = item.label
+    end
+    test.match(offered, { "sound: a text", "A text", "A number", "On or off" }, "the package's property comes first, but not one that the tile has")
+    test.key("Escape")
+    test.wait(0.15)
+    -- Add a custom boolean property ("On or off") on tile 1
     test.click(inspAt("tile:tiles:add"))
     test.wait(0.15)
     test.choose("On or off")

@@ -20,9 +20,6 @@ layers.MAX = checks.LAYERS
 ---The layer that a project has without declaring any, on which a new component starts.
 layers.DEFAULT = "default"
 
--- The matrices that the engine checks as the game starts, whether or not a package that reads them is there.
-local OWN = { { name = "collisions", symmetric = true }, { name = "shadows" } } ---@type onlr.PackageMatrix[]
-
 local LINES = 10 -- the most lines of scripts and blocks that a rename names as still having the old name
 
 ---The project's layers in the order that its manifest declares them. A project that declares none has one, default, as in the engine.
@@ -52,52 +49,26 @@ end
 
 -- Matrices
 
-local declared ---@type onlr.PackageMatrix[]? what the project's packages declare, read again once they may have changed
-for _, name in ipairs({ "onlr.opened", "onlr.closed", "onlr.packages", "onlr.disk" }) do
-  ecs.event.subscribe(name, function()
-    declared = nil
-  end)
-end
-
----The matrices of layers that the project's packages read, as their manifests declare them (DESIGN 11.2), by name: one that two packages
----read, as physics and bump read collisions, is one.
+---The matrices of layers that the project's packages read, as their manifests declare them (DESIGN 11.2), by name.
 ---@return onlr.PackageMatrix[]
 function layers.matrices()
-  if not declared then
-    declared = {}
-    local seen = {}
-    for _, entry in ipairs(packaging.manifests()) do
-      local list = entry.manifest.matrices
-      for _, matrix in ipairs(type(list) == "table" and list or {}) do
-        if type(matrix) == "table" and format.isName(matrix.name) and not seen[matrix.name] then
-          seen[matrix.name] = true
-          declared[#declared + 1] = matrix
-        end
-      end
-    end
-    table.sort(declared, function(a, b)
-      return a.name < b.name
-    end)
-  end
-  return declared
+  return packaging.declared("matrices")
 end
 
--- A matrix by its name, as a package of the project declares it, or the engine's own; nil when there is none.
+-- A matrix by its name, as a package of the project declares it; nil when none does.
 ---@param name string
 ---@return onlr.PackageMatrix?
 local function matrixOf(name)
-  for _, list in ipairs({ layers.matrices(), OWN }) do
-    for _, matrix in ipairs(list) do
-      if matrix.name == name then
-        return matrix
-      end
+  for _, matrix in ipairs(layers.matrices()) do
+    if matrix.name == name then
+      return matrix
     end
   end
 end
 
 -- What a matrix says of a row's layer and a column's: true, false, or nil when it says nothing, which the engine takes for true.
 local function written(manifest, name, row, column)
-  local matrix = manifest[name]
+  local matrix = type(manifest.matrices) == "table" and manifest.matrices[name] or nil
   local values = type(matrix) == "table" and matrix[row] or nil
   if type(values) == "table" then
     return values[column]
@@ -119,11 +90,13 @@ end
 
 -- Sets what a matrix says of two layers, and takes the tables away that hold nothing more, so the manifest has only what differs.
 local function write(manifest, name, row, column, value)
-  local matrix = type(manifest[name]) == "table" and manifest[name] or {}
+  local all = type(manifest.matrices) == "table" and manifest.matrices or {}
+  local matrix = type(all[name]) == "table" and all[name] or {}
   local values = type(matrix[row]) == "table" and matrix[row] or {}
   values[column] = value
   matrix[row] = next(values) ~= nil and values or nil
-  manifest[name] = next(matrix) ~= nil and matrix or nil
+  all[name] = next(matrix) ~= nil and matrix or nil
+  manifest.matrices = next(all) ~= nil and all or nil
 end
 
 ---Sets whether two layers meet in a matrix, as one change. Those that do not are written once: under the layer that the manifest has them
@@ -314,17 +287,15 @@ function layers.add(name)
   return true
 end
 
--- Changes a layer's name in the matrices of a manifest, or takes it out with none: those that the packages declare, and the engine's own,
--- which it checks also when no package reads them.
+-- Changes a layer's name in the matrices of a manifest, or takes it out with none: in all of them, also one that no package declares, as
+-- the engine checks each.
 local function renameInMatrices(manifest, from, to)
-  local names = {}
-  for _, list in ipairs({ OWN, layers.matrices() }) do
-    for _, matrix in ipairs(list) do
-      names[matrix.name] = true
-    end
+  if type(manifest.matrices) ~= "table" then
+    return
   end
-  for name in pairs(names) do
-    local matrix = manifest[name]
+  local all = {}
+  for name, matrix in pairs(manifest.matrices) do
+    all[name] = matrix
     if type(matrix) == "table" then
       local renamed = {}
       for row, values in pairs(matrix) do
@@ -345,9 +316,10 @@ local function renameInMatrices(manifest, from, to)
           renamed[to] = values
         end
       end
-      manifest[name] = next(renamed) ~= nil and renamed or nil
+      all[name] = next(renamed) ~= nil and renamed or nil
     end
   end
+  manifest.matrices = next(all) ~= nil and all or nil
 end
 
 -- Which nodes use a layer, in words: 3 nodes use it, in nodes/enemy.lua and nodes/level.lua.

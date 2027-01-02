@@ -94,7 +94,7 @@ return {
         },
       },
     },
-    -- A gate on the ghost layer: default-layer bodies such as the cart pass right through it (manifest.collisions).
+    -- A gate on the ghost layer: default-layer bodies such as the cart pass right through it (manifest.matrices.collisions).
     {
       id = "g4t306",
       name = "Ghost gate",

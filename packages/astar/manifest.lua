@@ -1,4 +1,4 @@
--- The package's manifest. Data only: the editor reads it, and the game never loads it.
+-- The package's manifest. Data only, which the editor reads; a game reads its matrices alone (DESIGN 11.2).
 ---@type onlr.Package
 return {
   format = 1,
@@ -20,5 +20,9 @@ return {
   messages = {
     { name = "arrived", arguments = "", doc = "The mover reached the end of its path" },
     { name = "pathBlocked", arguments = "", doc = "A tile changed and no path remains to the destination" },
+  },
+  -- the properties of a tile that its components read, which the tileset's Add property offers (DESIGN 11.2, 13.10)
+  tileProperties = {
+    { name = "cost", value = 1, doc = "What a step onto the tile costs a path, such as 4 for mud" },
   },
 }

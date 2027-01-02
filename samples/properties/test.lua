@@ -24,9 +24,7 @@ check.run(function()
   check.equal(component.type("every").properties[3].decl.options.description, "Pixels a second", "an option")
   check.ok(not pcall(onlr.property.number, 1, { label = "Top speed" }), "label option is removed")
   check.fails(function() component.type("baddesc") end, "description must be a string", "non-string description is refused")
-  check.equal(component.type("every").icon, "onlr.place", "the icon that the type names for the node view")
-  check.fails(function() component.type("badicon") end, 'editorIcon is an icon\'s name, such as "onlr.sound"', "an icon that is no name is refused")
-  check.fails(function() component.type("badholds") end, "editorHolds is true for a type that arranges the nodes under its own", "one that holds nothing true or false")
+  check.fails(function() component.type("badeditor") end, "a property cannot be named editorTitle", "names that start with editor are the editor's")
 
   -- A component holds the values that its node file gives, and finds the others in its type.
   check.equal({ first.flag, first.count, first.speed, first.title, first.side }, { false, 7, 1.5, "hello", "right" }, "values")

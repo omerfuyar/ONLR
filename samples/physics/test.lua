@@ -335,7 +335,7 @@ check.run(function()
   rack:destroy()
   check.frames(1)
 
-  -- Collision layers and manifest.collisions matrix (DESIGN 3.2, 7.2, 11.4):
+  -- Collision layers and the manifest's matrix collisions (DESIGN 3.2, 7.2, 11.4):
   -- player ignores bullet (symmetric), coin collides only with player (not enemy or bullet), and live changes apply before the next step.
   check.equal(onlr.layers.list(), { "default", "player", "enemy", "bullet", "coin" }, "layers.list returns manifest layers")
   check.equal({ onlr.layers.has("player"), onlr.layers.has("missing") }, { true, false }, "layers.has checks declared layers")
@@ -432,13 +432,16 @@ check.run(function()
     'return { format = 1, layers = { "a","b","c","d","e","f","g","h","i","j","k","l","m","n","o","p","q" } }',
     "at most 16 layers", "more than 16 layers fails")
   checkBadManifest('return { format = 1, layers = { "a", "a" } }', 'duplicate layer "a"', "duplicate layer fails")
-  checkBadManifest('return { format = 1, layers = { "a" }, collisions = { b = { a = false } } }',
+  checkBadManifest('return { format = 1, layers = { "a" }, matrices = { collisions = { b = { a = false } } } }',
     'unknown layer "b"', "unknown layer in collisions fails")
   checkBadManifest(
-    'return { format = 1, layers = { "a", "b" }, collisions = { a = { b = false }, b = { a = true } } }',
+    'return { format = 1, layers = { "a", "b" }, matrices = { collisions = { a = { b = false }, b = { a = true } } } }',
     "disagrees with", "contradicting symmetric collisions entries fail")
-  checkBadManifest('return { format = 1, layers = { "a" }, collisions = { a = { a = 1 } } }',
+  checkBadManifest('return { format = 1, layers = { "a" }, matrices = { collisions = { a = { a = 1 } } } }',
     "must be true or false", "non-boolean matrix entry fails")
+  checkBadManifest('return { format = 1, layers = { "a" }, matrices = { sight = { b = { a = false } } } }',
+    'matrices.sight names unknown layer "b"', "a matrix that no package declares is checked too")
+  checkBadManifest('return { format = 1, matrices = "collisions" }', "matrices must be a table", "matrices that are no table fail")
 
   -- Custom layer matrix registration (DESIGN 7.2): register sets symmetry once, errors on conflict, and errors name caller file/line.
   onlr.layers.register("customSym", { symmetric = true })
@@ -461,15 +464,23 @@ check.run(function()
   end, "already registered as symmetric", "conflicting register symmetry fails")
   check.fails(function()
     onlr.layers.register("collisions", { symmetric = false })
-  end, "already registered as symmetric", "conflicting register on built-in collisions fails")
+  end, "already registered as symmetric", "a script cannot register a package's matrix as another kind")
   check.fails(function()
     onlr.layers.register("badOpts", { nope = true } --[[@as any]])
   end, 'unknown option "nope"', "unknown option in register fails")
-  -- Accessing an unregistered matrix caches it as directed; later registering it as symmetric errors instead of silently ignoring.
-  check.equal(onlr.layers.get("lazyDir", "player", "enemy"), true, "unregistered custom matrix defaults to directed")
+  -- A matrix that nothing declares is a wrong name, and one that only the manifest names is directed until a script registers it.
   check.fails(function()
-    onlr.layers.register("lazyDir", { symmetric = true })
+    onlr.layers.set("colisions", "player", "enemy", false)
+  end, 'unknown layer matrix "colisions" (known: collisions, customDir, customSym)', "a matrix's wrong name is an error")
+  data.forget("manifest.lua")
+  data.texts["manifest.lua"] = 'return { format = 1, layers = { "player", "enemy" }, matrices = { sight = { player = { enemy = false } } } }'
+  check.equal({ onlr.layers.get("sight", "player", "enemy"), onlr.layers.get("sight", "enemy", "player") }, { false, true },
+    "a matrix of the manifest's alone is directed")
+  check.fails(function()
+    onlr.layers.register("sight", { symmetric = true })
   end, "already loaded as directed", "registering symmetric after directed load fails")
+  data.texts["manifest.lua"] = nil
+  data.forget("manifest.lua")
   -- Runtime errors report the caller's file and line instead of stripping location (error level 2/3).
   local function checkCallerLine(fn, label)
     local ok, err = pcall(fn)

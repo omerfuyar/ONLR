@@ -321,7 +321,7 @@ local function renew(info, t, note)
   end
   lay(info.file, info.table, t, note)
   info.properties, info.needs, info.conflicts = new.properties, new.needs, new.conflicts
-  info.description, info.icon, info.sets = new.description, new.icon, new.sets
+  info.description = new.description
   component.fill(info)
   -- which of the frame's functions it has is asked again
   info.walkedVersion = nil

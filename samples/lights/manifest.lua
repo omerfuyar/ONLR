@@ -11,8 +11,10 @@ return {
     width = 160,
   },
   layers = { "default", "torch", "wall", "ghost" },
-  shadows = {
-    torch = { wall = false },
-    default = { ghost = false },
+  matrices = {
+    shadows = {
+      torch = { wall = false },
+      default = { ghost = false },
+    },
   },
 }

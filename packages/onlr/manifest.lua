@@ -1,4 +1,4 @@
--- The engine's manifest. Data only: the editor reads it, and the game never loads it.
+-- The engine's manifest. Data only: the editor reads it, and a game none of it.
 -- The engine is in packages/ as a package is, so the editor finds its components in the same way. It wraps no library: its version is ONLR's.
 ---@type onlr.Package
 return {

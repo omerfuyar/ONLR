@@ -1,4 +1,4 @@
--- The package's manifest. Data only: the editor reads it, and the game never loads it.
+-- The package's manifest. Data only, which the editor reads; a game reads its matrices alone (DESIGN 11.2).
 -- physics wraps love.physics, LÖVE's own Box2D, so it holds no library: only components (DESIGN 11.4).
 ---@type onlr.Package
 return {

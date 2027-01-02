@@ -1,7 +1,7 @@
 -- Checks the shadows package (DESIGN 11.14): the library sets no global; a lamp lights the ground near it and not far
 -- from it; a wall casts a shadow behind it; a lamp follows its node, takes its colour and grows with its scale; a wall turned off casts
 -- none; a camera above the world moves and zooms the light with the world; and a caster's transmission and layer, the
--- light's layer against manifest.shadows, the world's quality, and a light's cookie reach Shädows.
+-- light's layer against manifest.matrices.shadows, the world's quality, and a light's cookie reach Shädows.
 local check = require("check")
 local onlr = require("onlr")
 
@@ -172,7 +172,7 @@ check.run(function()
   check.frames(1)
   dark(58, 30, "a black one blocks all light again")
 
-  -- Layers and directed manifest.shadows matrix (DESIGN 3.2, 11.14):
+  -- Layers and directed manifest.matrices.shadows matrix (DESIGN 3.2, 11.14):
   -- torch ignores wall casters while default sees them; default ignores ghost casters while torch sees them.
   caster.layer = "wall"
   light.layer = "torch"
@@ -401,7 +401,7 @@ check.run(function()
   check.ok(rotUp > rotDown + 80, ("rotated sprite rotates tangent normals cleanly: up=%d down=%d"):format(rotUp, rotDown))
   plaque.rot = 0
 
-  -- Layer filtering: plaque on layer "ghost" is ignored by default light (manifest.shadows.default.ghost = false), so it stays flatly lit.
+  -- Layer filtering: plaque on layer "ghost" is ignored by default light (manifest.matrices.shadows.default.ghost = false), so it stays flatly lit.
   lamp.posX, lamp.posY = 95, 62
   normal.layer = "ghost"
   check.frames(2)
