@@ -143,7 +143,7 @@ end
 
 -- The folder that a file from outside the project is copied into, by its kind (DESIGN 13.4).
 local KIND_FOLDERS = {
-  png = "images/", jpg = "images/", jpeg = "images/", bmp = "images/", tga = "images/",
+  png = "images/", jpg = "images/", jpeg = "images/", bmp = "images/", tga = "images/", aseprite = "images/", ase = "images/",
   ogg = "sounds/", wav = "sounds/", mp3 = "sounds/", flac = "sounds/",
   ttf = "fonts/", otf = "fonts/", fnt = "fonts/",
 }

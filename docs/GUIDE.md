@@ -601,7 +601,7 @@ A state machine keeps what a thing is doing now, such as a guard that is `idle`,
 
 ### 4.7 Sprite sheets and animations
 
-A sprite sheet is one image with many pictures: the things of a level, or the frames of a character's movements.
+A sprite sheet is one image with many pictures: the things of a level, or the frames of a character's movements. If you draw in Aseprite, use its file as it is (**Use an Aseprite file**, below).
 
 **Show one picture of a sheet:**
 
@@ -645,6 +645,14 @@ function Player:animationEnd(name)
   self.node.components.onlr.animation:play("idle")
 end
 ```
+
+**Use an Aseprite file:** save your drawing in the project, such as `images/hero.aseprite`, and drag it from **Files** onto the **Node view**. You get a node with the sprite and its animations: each tag in Aseprite is an animation of that name, and a drawing without tags is one animation, `all`. You export nothing.
+
+- Draw on and save: the editor shows the change at once, and so does the running game.
+- Frames, their times and tags are changed in Aseprite. **Open file** in **Frames** opens the drawing there.
+- Marks, **Loop** and **Play first** are set in ONLR, as above, and stay when you save the drawing again. A mark stays on its frame's number.
+- A script plays a tag by its name: `animation:play("walk")`.
+- On a node that you have already, drop the file on the sprite's **Image**. To show one frame without animations, leave out `onlr.animation`; the sprite shows the first frame, or the one that you click in **Sheet**.
 
 **Follow a state machine:** turn on **Follow states** in the **Inspector**, on a node that has a state machine too (4.6). When the machine enters `chase`, the animation named `chase` plays. A state without an animation of its name changes nothing.
 

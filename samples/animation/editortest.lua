@@ -19,7 +19,10 @@ return {
       for i, animation in ipairs(held.animations) do
         local runs = {}
         for j, run in ipairs(animation.frames) do
-          runs[j] = ("%s/%s/%g"):format(run.columns, run.rows, run.duration) .. (run.mark and " " .. run.mark or "")
+          runs[j] = ("%s/%s/%g"):format(run.columns, run.rows, run.duration)
+        end
+        for _, mark in ipairs(animation.marks or {}) do
+          runs[#runs + 1] = mark.frame .. " " .. mark.name
         end
         list[i] = animation.name .. (animation.loop and " loop: " or ": ") .. table.concat(runs, ", ")
       end
@@ -140,7 +143,7 @@ return {
     apart()
     test.click(onStrip(3))
     typed("mark", "hit")
-    test.match(first(), "roll loop: 1-2/1/0.1, 3-4/1/0.1 hit", "a mark starts a run")
+    test.match(first(), "roll loop: 1-4/1/0.1, 3 hit", "a mark is its frame's")
     -- its flag under the ruler drags it to another frame, and Escape leaves it
     local function flag(i)
       local r, at = test.rect(ids["onlr.frames"]), frames().frames[i].flag
@@ -149,7 +152,7 @@ return {
     local fx, fy = flag(3)
     local wide = frames().frames[1].width
     test.drag(fx, fy, fx - 1.8 * wide, fy)
-    test.match({ first(), frames().chosen }, { "roll loop: 1-4/1/0.1 hit", { 1 } }, "a mark's flag dragged to the first frame")
+    test.match({ first(), frames().chosen }, { "roll loop: 1-4/1/0.1, 1 hit", { 1 } }, "a mark's flag dragged to the first frame")
     test.key("Ctrl+Z")
     fx, fy = flag(3)
     test.press(fx, fy)
@@ -157,7 +160,7 @@ return {
     test.move(fx - 2 * wide, fy)
     test.key("Escape")
     test.release(fx - 2 * wide, fy)
-    test.match(first(), "roll loop: 1-2/1/0.1, 3-4/1/0.1 hit", "Escape leaves the mark")
+    test.match(first(), "roll loop: 1-4/1/0.1, 3 hit", "Escape leaves the mark")
     -- the ruler shows the frame at a time, and the wheel moves along with Ctrl zoomed in
     local second = frames().frames[2]
     local sr = test.rect(ids["onlr.frames"])
@@ -172,29 +175,29 @@ return {
     test.click(mx, my, 3)
     test.choose("hit")
     test.wait()
-    test.match(first(), "roll loop: 1-2/1/0.1 hit, 3-4/1/0.1 hit", "a right click marks a frame with a name that is there")
+    test.match(first(), "roll loop: 1-4/1/0.1, 1 hit, 3 hit", "a right click marks a frame with a name that is there")
 
     -- order: a dragged frame goes where it is dropped, with its mark
     local dx, dy = onStrip(1)
     local tx = onStrip(4, 0.9)
     test.drag(dx, dy, tx, dy)
-    test.match({ first(), frames().chosen }, { "roll loop: 2/1/0.1, 3-4/1/0.1 hit, 1/1/0.1 hit", { 4 } }, "a drag moves a frame, and its mark with it")
+    test.match({ first(), frames().chosen }, { "roll loop: 2-4/1/0.1, 1/1/0.1, 2 hit, 4 hit", { 4 } }, "a drag moves a frame, and its mark with it")
     test.press(dx, dy)
     test.move(tx, dy)
     test.key("Escape")
     test.release(tx, dy)
-    test.match(first(), "roll loop: 2/1/0.1, 3-4/1/0.1 hit, 1/1/0.1 hit", "Escape ends a drag, which changes nothing")
+    test.match(first(), "roll loop: 2-4/1/0.1, 1/1/0.1, 2 hit, 4 hit", "Escape ends a drag, which changes nothing")
     test.key("Ctrl+A")
     test.key("Ctrl+D")
     test.key("Ctrl+Z")
     apart()
     test.click(onStrip(4))
     test.key("Delete")
-    test.match(first(), "roll loop: 2/1/0.1, 3-4/1/0.1 hit", "Delete takes the chosen frame away")
+    test.match(first(), "roll loop: 2-4/1/0.1, 2 hit", "Delete takes the chosen frame away")
     test.key("Ctrl+A")
     test.key("Ctrl+C")
     test.key("Ctrl+V")
-    test.match(first(), "roll loop: 2/1/0.1, 3-4/1/0.1 hit, 2/1/0.1, 3-4/1/0.1 hit", "Copy and Paste repeat the frames")
+    test.match(first(), "roll loop: 2-4/1/0.1, 2-4/1/0.1, 2 hit, 5 hit", "Copy and Paste repeat the frames")
     for _ = 1, 5 do
       test.key("Ctrl+Z")
     end

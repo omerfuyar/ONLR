@@ -1,7 +1,10 @@
 -- The component type onlr.animation: plays the frames of a sprite sheet on the node's onlr.sprite (DESIGN 10.3).
 -- The sprite draws the image; the animation only chooses its part, the sprite's quad, each frame. So the sprite's
 -- colour and origin, and the node's place, scale and turn, hold for every frame: a scale of -1 on x flips it.
+-- An Aseprite file brings its frames, their times and its tags as the animations (DESIGN 6.9); the component adds their marks and loop.
 local onlr = require("onlr")
+local data = require("onlr.library.data")
+local aseprite = require("onlr.library.aseprite")
 
 ---An animation as it plays: the frames that its runs cut out of the image.
 ---@class onlr.animation.Reel
@@ -13,7 +16,7 @@ local onlr = require("onlr")
 ---Plays the frames of a sprite sheet on the node's onlr.sprite.
 ---@class onlr.animation : onlr.Component
 ---@field grid { frameWidth: integer, frameHeight: integer, left: integer, top: integer, spacing: integer }
----@field animations { name: string, loop: boolean, frames: { columns: string, rows: string, duration: number, mark: string }[] }[]
+---@field animations { name: string, loop: boolean, frames: { columns: string, rows: string, duration: number }[], marks: { frame: integer, name: string }[] }[]
 ---@field first string
 ---@field followStates boolean
 ---@field current string? the name of the animation that plays, or stopped at its end
@@ -24,6 +27,7 @@ local onlr = require("onlr")
 ---@field private told integer? the frame whose mark was told last, nil when the animation starts
 ---@field private made table? a copy of the properties that the reels were made of
 ---@field private madeImage love.Image? and the sprite's image then
+---@field private cut { frameWidth: integer, frameHeight: integer, left: integer, top: integer, spacing: integer } the grid that cut the reels
 ---@field private editor boolean? it is in the node view
 local Animation = {}
 
@@ -38,7 +42,7 @@ Animation.grid = onlr.property.group({
   left = onlr.property.integer(0, { min = 0, description = "Space between the image's left edge and the first frame" }),
   top = onlr.property.integer(0, { min = 0, description = "Space between the image's top edge and the first frame" }),
   spacing = onlr.property.integer(0, { min = 0, description = "Space between two frames, horizontally and vertically" }),
-}, { description = "Grid used to cut the sprite's image into frames." })
+}, { description = "Grid used to cut the sprite's image into frames; an Aseprite file brings its own." })
 
 ---Animations playing through the grid's frames one after another.
 Animation.animations = onlr.property.list(onlr.property.group({
@@ -50,9 +54,12 @@ Animation.animations = onlr.property.list(onlr.property.group({
     columns = onlr.property.string("", { required = true, description = "Single column or range (such as 3, 1-4, or 4-1)" }),
     rows = onlr.property.string("", { required = true, description = "Single row or range (such as 1, 1-3, or 3-1)" }),
     duration = onlr.property.number(0.1, { min = 0.001, description = "Seconds each frame is shown" }),
-    mark = onlr.property.string("", { description = "Name sent to the node when the first of these frames shows, such as hit" }),
-  }), { description = "Sequence of the grid's frames" }),
-}), { description = "Animations playing through the grid's frames one after another." })
+  }), { description = "Sequence of the grid's frames; an animation named as a tag of an Aseprite file has the tag's frames instead" }),
+  marks = onlr.property.list(onlr.property.group({
+    frame = onlr.property.integer(1, { min = 1, description = "Number of the frame in this animation, counted from 1" }),
+    name = onlr.property.string("", { required = true, description = "Name sent to the node when the frame shows, such as hit" }),
+  }), { description = "Names sent to the node when a frame shows" }),
+}), { description = "Animations playing through the grid's frames one after another. Each tag of an Aseprite file is one without being listed." })
 Animation.first = onlr.property.string("",
   { description = "Animation to play first; leave empty to play the first one in the list" })
 ---Plays the animation named as each state that the node's state machine enters.
@@ -111,7 +118,7 @@ end
 
 -- Adds the frames of a run to a reel: row by row, each from its first column to its last.
 ---@param reel onlr.animation.Reel
----@param run { columns: string, rows: string, duration: number, mark: string }
+---@param run { columns: string, rows: string, duration: number }
 ---@param grid { frameWidth: integer, frameHeight: integer, left: integer, top: integer, spacing: integer }
 ---@param columns integer how many the image has
 ---@param rows integer
@@ -129,28 +136,63 @@ local function addRun(reel, run, grid, columns, rows)
   elseif math.min(left, right, top, bottom) < 1 or math.max(left, right) > columns or math.max(top, bottom) > rows then
     return ("the image has frames up to column %d and row %d, not columns %s, rows %s"):format(columns, rows, run.columns, run.rows)
   end
-  local mark = run.mark ~= "" and run.mark or nil
   for row = top, bottom, down do
     for column = left, right, along do
       local n = #reel.frames + 1
       reel.frames[n] = {
-        x = grid.left + (column - 1) * (grid.frameWidth + grid.spacing), y = grid.top + (row - 1) * (grid.frameHeight + grid.spacing), mark = mark,
+        x = grid.left + (column - 1) * (grid.frameWidth + grid.spacing), y = grid.top + (row - 1) * (grid.frameHeight + grid.spacing),
       }
       reel.ends[n] = (reel.ends[n - 1] or 0) + run.duration
-      mark = nil
     end
   end
 end
 
--- The properties that the reels are made of.
-local MADE_OF = { "grid", "animations" }
-
--- Cuts the sprite's image into the grid, and makes each animation's reel.
-function Animation:_make()
-  local image = (self.node.components.onlr.sprite --[[@as onlr.sprite]]).image
-  if not image then
-    error(where(self) .. ": the sprite has no image to cut into frames", 0)
+-- Gives a reel's frames their marks. One past its end waits for the frame, as when a drawing got shorter.
+---@param reel onlr.animation.Reel
+---@param marks { frame: integer, name: string }[]?
+local function addMarks(reel, marks)
+  for _, mark in ipairs(marks or {}) do
+    local frame = mark.name ~= "" and reel.frames[mark.frame]
+    if frame then
+      frame.mark = mark.name
+    end
   end
+end
+
+-- The reels of an Aseprite file, one for each tag, which loops unless an animation of the tag's name does not.
+---@param self onlr.animation
+---@param drawing onlr.Drawing
+---@param grid table
+---@return table<string, onlr.animation.Reel> reels
+---@return string first the first tag's
+local function ofDrawing(self, drawing, grid)
+  local kept, reels = {}, {}
+  for _, animation in ipairs(self.animations) do
+    kept[animation.name] = animation
+  end
+  for _, tag in ipairs(drawing.tags) do
+    if reels[tag.name] then
+      error(("%s: two tags of its image are named %s"):format(where(self), tag.name), 0)
+    end
+    local animation = kept[tag.name]
+    local reel = { name = tag.name, loop = not animation or animation.loop, frames = {}, ends = {} }
+    for i, frame in ipairs(tag.frames) do
+      local column, row = aseprite.cell(drawing, frame)
+      reel.frames[i] = { x = (column - 1) * (grid.frameWidth + grid.spacing), y = (row - 1) * (grid.frameHeight + grid.spacing) }
+      reel.ends[i] = (reel.ends[i - 1] or 0) + drawing.times[frame]
+    end
+    addMarks(reel, animation and animation.marks)
+    reels[tag.name] = reel
+  end
+  return reels, drawing.tags[1].name
+end
+
+-- The reels of a sheet, whose frames the component's grid cuts.
+---@param self onlr.animation
+---@param image love.Image
+---@return table<string, onlr.animation.Reel> reels
+---@return string? first the list's first
+local function ofSheet(self, image)
   local grid = self.grid
   if grid.frameWidth < 1 or grid.frameHeight < 1 then
     error(where(self) .. ": a frame is at least 1 pixel wide and high", 0)
@@ -172,8 +214,30 @@ function Animation:_make()
         error(("%s, animation %s, frames %d: %s"):format(where(self), name, i, wrong), 0)
       end
     end
+    addMarks(reel, animation.marks)
     reels[name] = reel
   end
+  return reels, self.animations[1] and self.animations[1].name
+end
+
+-- The properties that the reels are made of.
+local MADE_OF = { "grid", "animations" }
+
+-- Cuts the sprite's image into the grid, and makes each animation's reel.
+function Animation:_make()
+  local image = (self.node.components.onlr.sprite --[[@as onlr.sprite]]).image
+  if not image then
+    error(where(self) .. ": the sprite has no image to cut into frames", 0)
+  end
+  local drawing = data.drawings[image]
+  local grid = drawing and { frameWidth = drawing.width, frameHeight = drawing.height, left = 0, top = 0, spacing = drawing.spacing } or self.grid
+  local reels, top
+  if drawing then
+    reels, top = ofDrawing(self, drawing, grid)
+  else
+    reels, top = ofSheet(self, image)
+  end
+  self.cut = grid
   self.reels = reels
   -- kept once made, so a script's change that fails is tried again
   self.madeImage, self.made = image, {}
@@ -188,7 +252,7 @@ function Animation:_make()
     self:_show()
     return
   end
-  local first = self.first ~= "" and self.first or (self.animations[1] and self.animations[1].name)
+  local first = self.first ~= "" and self.first or top
   self.current = nil
   if first and not (self.editor and reels[first] and not reels[first].frames[1]) then
     self:play(first)
@@ -248,7 +312,7 @@ end
 function Animation:_show()
   local frame = self.reels[self.current].frames[self.frame]
   local quad = (self.node.components.onlr.sprite --[[@as onlr.sprite]]).quad
-  quad.x, quad.y, quad.width, quad.height = frame.x, frame.y, self.grid.frameWidth, self.grid.frameHeight
+  quad.x, quad.y, quad.width, quad.height = frame.x, frame.y, self.cut.frameWidth, self.cut.frameHeight
 end
 
 ---Plays an animation from its first frame. The one that plays already goes on.

@@ -50,7 +50,7 @@ function pick.nothing(node)
   })
 end
 
--- The part that the shown node's sprite draws; the whole image when its quad has no size.
+-- The part that the shown node's sprite draws; the whole image when its quad has no size, or an Aseprite file's first frame (DESIGN 6.9).
 ---@return onlr.editor.Cut
 local function partOf(self)
   local values = self.sprite.values
@@ -59,12 +59,17 @@ local function partOf(self)
   if w > 0 and h > 0 then
     return { x = tonumber(q.x) or 0, y = tonumber(q.y) or 0, width = w, height = h }
   end
-  return { x = 0, y = 0, width = self.image.width, height = self.image.height }
+  local drawing = self.image.drawing
+  return { x = 0, y = 0, width = drawing and drawing.width or self.image.width, height = drawing and drawing.height or self.image.height }
 end
 
--- The cells that clicks take; nil while they take pictures.
+-- The cells that clicks take, which over an Aseprite file with frames are the frames; nil while they take pictures.
 ---@return onlr.editor.CutGrid?
 local function gridOf(self)
+  local drawing = self.image.drawing
+  if drawing and drawing.count > 1 then
+    return { width = drawing.width, height = drawing.height, gap = drawing.spacing }
+  end
   return self.options.grid[self.path] and self.options.cells[self.path] or nil
 end
 
@@ -152,9 +157,11 @@ end
 ---@return ui.Element
 function pick.row(self)
   local options, path, grid = self.options, self.path, gridOf(self)
+  -- an Aseprite file's frames are of its own size
+  local framed = self.image.drawing ~= nil and self.image.drawing.count > 1
   local part = self.drag and self.drag.rect or partOf(self)
   local function size(name, tooltip, least)
-    return grid and ui.number(grid[name], { id = name, width = 48, min = least, step = 1, digits = 0, unit = "px", tooltip = tooltip, onSubmit = function(value)
+    return grid and not framed and ui.number(grid[name], { id = name, width = 48, min = least, step = 1, digits = 0, unit = "px", tooltip = tooltip, onSubmit = function(value)
       if value then
         grid[name] = math.max(least, math.floor(value))
         changed(self)
@@ -162,21 +169,21 @@ function pick.row(self)
     end })
   end
   return ui.row({ id = "foot", padding = 4, gap = 8, align = "center", wrap = true }, {
-    ui.text(("Click a %s, or drag it onto the node view. Drag beside it to draw a box."):format(grid and "cell" or "picture"),
+    ui.text(("Click a %s, or drag it onto the node view. Drag beside it to draw a box."):format(framed and "frame" or grid and "cell" or "picture"),
       { grow = 1, style = STYLES.note, wrap = true, tooltip = "Hold Shift to draw a box from anywhere" }),
     ui.text(("%d × %d"):format(part.width, part.height), { style = STYLES.note, tooltip = ("The size of the shown part in pixels, at %d, %d"):format(part.x, part.y) }),
-    ui.toggle(grid ~= nil, { id = "grid", label = "Grid", tooltip = "Take cells of one size instead of single pictures", onChange = function(on)
+    not framed and ui.toggle(grid ~= nil, { id = "grid", label = "Grid", tooltip = "Take cells of one size instead of single pictures", onChange = function(on)
       -- the cells start as large as the part that shows, as it is most likely one of them
       local now = partOf(self)
       local whole = cut.isWhole(now, self.image.width, self.image.height)
       options.grid[path] = on or nil
       options.cells[path] = options.cells[path] or { width = whole and 16 or now.width, height = whole and 16 or now.height, gap = 0 }
       changed(self)
-    end }),
+    end }) or false,
     size("width", "Cell width", 1) or false,
-    grid and ui.text("×", { color = "textDim" }) or false,
+    grid and not framed and ui.text("×", { color = "textDim" }) or false,
     size("height", "Cell height", 1) or false,
-    grid and ui.text("Gap", { color = "textDim" }) or false,
+    grid and not framed and ui.text("Gap", { color = "textDim" }) or false,
     size("gap", "Empty pixels between cells", 0) or false,
     not grid and ui.text("Space", { color = "textDim" }) or false,
     not grid and ui.number(options.space, { id = "space", width = 48, min = 0, step = 1, digits = 0, unit = "px", tooltip = "Empty pixels to keep around a picture",
@@ -248,7 +255,8 @@ function pick.event(self, event, x, y)
     self.drag = { startX = x, startY = y, fromX = px, fromY = py, toX = px, toY = py, part = partOf(self), edges = edges or nil, found = found,
       carried = carried and not event.shift }
   elseif kind == "pointerDown" and event.button == 3 and inside then
-    self.panel:openMenu({ { label = "Show whole image", enabled = not cut.isWhole(partOf(self), image.width, image.height), onClick = function()
+    local framed = image.drawing ~= nil and image.drawing.count > 1
+    self.panel:openMenu({ { label = framed and "Show first frame" or "Show whole image", enabled = self.sprite.values.quad ~= nil, onClick = function()
       take(self, { x = 0, y = 0, width = image.width, height = image.height })
     end } })
   elseif kind == "pointerMove" and self.drag then

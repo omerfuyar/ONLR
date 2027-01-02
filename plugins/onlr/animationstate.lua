@@ -10,6 +10,7 @@ local tile = require("tile")
 local drawn = require("drawn")
 local rows = require("inspectorrows")
 local model = require("animationmodel")
+local drawings = require("drawings")
 
 local animation = {}
 
@@ -17,6 +18,7 @@ local state = {
   file = nil, ---@type string? the node file, and the path of the node in it, whose animations show
   path = nil, ---@type string?
   index = 1, ---@type integer the chosen animation's place in the component's list
+  name = nil, ---@type string? its name, by which it is found again when an Aseprite file's tags change
   chosen = {}, ---@type table<integer, true> its chosen frames' places
   anchor = nil, ---@type integer? the frame that Shift chooses from
   onList = false, -- whether the list of animations was pressed last, so Delete and Duplicate act on the animation, not on its frames
@@ -43,7 +45,7 @@ animation.state = state
 ---@param path string?
 function animation.show(file, path)
   if state.file ~= file or state.path ~= path then
-    state.file, state.path, state.index = file, path, 1
+    state.file, state.path, state.index, state.name = file, path, 1, nil
     state.chosen, state.anchor, state.renaming, state.shown, state.time = {}, nil, nil, 1, 0
     local sheet = animation.sheet()
     state.index = sheet and model.first(sheet) or 1
@@ -51,13 +53,39 @@ function animation.show(file, path)
   end
 end
 
----The component that the panels show, whole, with its node; no component when the node has none.
+---The component that the panels show, whole, with its node; no component when the node has none. Over an Aseprite file, its frames and tags
+---are in it.
 ---@return onlr.editor.Sheet? sheet
 ---@return onlr.editor.Node? node
 function animation.sheet()
   local node = drawn.nodeAt(state.file, state.path)
   local component, info = drawn.componentOf(node, drawn.ANIMATION)
-  return component and model.read(component.values, info) or nil, node
+  local sheet = component and model.read(component.values, info) or nil
+  local _, path = animation.image(node, true)
+  local drawing = sheet and path and drawings.is(path) and tile.texture(path).drawing
+  if sheet and drawing then
+    model.follow(sheet, drawing)
+  end
+  return sheet, node
+end
+
+---The name of the Aseprite file that holds the shown animations' frames; nil for a sheet, whose frames the component holds.
+---@param sheet onlr.editor.Sheet?
+---@return string?
+function animation.owner(sheet)
+  local _, path = animation.image(drawn.nodeAt(state.file, state.path), true)
+  return sheet and sheet.drawing and path and path:match("[^/]*$") or nil
+end
+
+-- Says in the console that an edit is made in Aseprite; true when the frames are an Aseprite file's.
+---@param sheet onlr.editor.Sheet?
+---@return boolean
+local function isOwned(sheet)
+  local owner = animation.owner(sheet)
+  if owner then
+    console.add(("The frames and the animations are those of %s. Change them in Aseprite: they follow here when you save."):format(owner), "info", nil, "onlr")
+  end
+  return owner ~= nil
 end
 
 ---The chosen animation, and its frames.
@@ -67,25 +95,32 @@ end
 ---@return string? wrong what of its frames cannot be read
 function animation.item(sheet)
   local list = sheet and sheet.animations or {}
+  if sheet and sheet.drawing and state.name and (list[state.index] or {}).name ~= state.name then
+    for i, one in ipairs(list) do
+      state.index = one.name == state.name and i or state.index
+    end
+  end
   state.index = math.max(1, math.min(state.index, #list))
   local item = list[state.index]
   if not item then
     return nil, {}
   end
+  state.name = item.name
   return item, model.frames(item)
 end
 
 ---The image that the node's sprite shows, which is the sheet, with its texture.
 ---@param node onlr.editor.Node?
----@return { texture: gpu.texture?, width: integer, height: integer, error: string? }?
+---@param pathOnly boolean? without the texture
+---@return { texture: gpu.texture?, width: integer, height: integer, drawing: onlr.Drawing?, error: string? }?
 ---@return string? path
-function animation.image(node)
+function animation.image(node, pathOnly)
   local sprite = node and node.components["onlr.sprite"]
   local path = sprite and sprite.values.image
   if type(path) ~= "string" or path == "" then
     return nil
   end
-  return tile.texture(path), path
+  return not pathOnly and tile.texture(path) or nil, path
 end
 
 -- Edits
@@ -102,6 +137,7 @@ function animation.change(label, change, merge)
   end
   local before, values = assert(animation.sheet()), {}
   change(sheet)
+  sheet.animations, before.animations = model.kept(sheet), model.kept(before)
   for _, name in ipairs({ "animations", "first" }) do
     if not format.same(sheet[name], before[name]) then
       values[name] = sheet[name]
@@ -114,17 +150,21 @@ function animation.change(label, change, merge)
   return next(values) ~= nil and project.setValues(state.file, { state.path }, drawn.ANIMATION, values, label, merge)
 end
 
----Makes one change of the chosen animation's frames.
+---Makes one change of the chosen animation's frames. Those of an Aseprite file change in Aseprite, but for their marks.
 ---@param label string
 ---@param change fun(frames: onlr.editor.Frame[]): table<integer, true>? gives the frames that are chosen then; without one, the same are
+---@param marks boolean? it changes only the marks
 ---@return boolean
-function animation.edit(label, change)
+function animation.edit(label, change, marks)
   local chosen
+  if not marks and isOwned((animation.sheet())) then
+    return false
+  end
   local done = animation.change(label, function(sheet)
     local item, frames, wrong = animation.item(sheet)
     if item and not wrong then
       chosen = change(frames)
-      item.frames = model.write(frames)
+      item.frames, item.marks = model.write(frames), model.marksOf(frames, sheet.drawing and item.marks)
     end
   end)
   if done and chosen then
@@ -160,6 +200,9 @@ end
 ---@param cells { column: integer, row: integer }[]
 function animation.addFrames(cells)
   local added
+  if isOwned((animation.sheet())) then
+    return
+  end
   local done = animation.change(#cells == 1 and "Add Frame" or "Add Frames", function(sheet)
     if not sheet.animations[1] then
       state.index = model.add(sheet, "idle")
@@ -175,7 +218,7 @@ function animation.addFrames(cells)
       new[i] = { column = cell.column, row = cell.row, duration = before and before.duration or 0.1, mark = "" }
     end
     added = model.insert(frames, after, new)
-    item.frames = model.write(frames)
+    item.frames, item.marks = model.write(frames), model.marksOf(frames)
   end)
   if done and added then
     state.chosen, state.anchor, state.onList = added, next(added), false
@@ -254,7 +297,7 @@ function animation.setMark(mark)
         frames[i].mark = mark
       end
     end
-  end)
+  end, true)
 end
 
 ---Moves a frame's mark to another frame, and the mark of that one, if it has one, back, so none is lost.
@@ -264,7 +307,7 @@ function animation.moveMark(from, to)
   if from ~= to then
     animation.edit("Move Mark", function(frames)
       frames[from].mark, frames[to].mark = frames[to].mark, frames[from].mark
-    end)
+    end, true)
     animation.press(to)
   end
 end
@@ -289,7 +332,7 @@ end
 ---@param index integer
 function animation.chooseItem(index)
   if index ~= state.index then
-    state.index, state.chosen, state.anchor, state.shown, state.time = index, {}, nil, 1, 0
+    state.index, state.name, state.chosen, state.anchor, state.shown, state.time = index, nil, {}, nil, 1, 0
   end
   state.onList = true
   changed()
@@ -298,6 +341,9 @@ end
 ---Adds an animation, whose name is typed next: an empty one, or a copy of the chosen one.
 ---@param copy boolean
 function animation.add(copy)
+  if isOwned((animation.sheet())) then
+    return
+  end
   made = made + 1
   local merge, at = "onlr.animation" .. made, nil
   local done = animation.change(copy and "Duplicate Animation" or "New Animation", function(sheet)
@@ -397,6 +443,12 @@ end
 animation.actions = {
   deleteChosen = function()
     if state.onList then
+      -- what the component holds for a tag that is gone may go; a tag goes in Aseprite
+      local sheet = animation.sheet()
+      local item = animation.item(sheet)
+      if item and not item.lost and isOwned(sheet) then
+        return
+      end
       local gone = animation.change("Delete Animation", function(sheet)
         if animation.item(sheet) then
           model.drop(sheet, state.index)
@@ -451,7 +503,8 @@ animation.actions = {
   end,
   selectWithChildren = function() end,
   renameChosen = function()
-    if animation.item((animation.sheet())) then
+    local sheet = animation.sheet()
+    if animation.item(sheet) and not isOwned(sheet) then
       state.renaming = { index = state.index }
       changed()
     end
@@ -477,15 +530,17 @@ end
 ecs.event.subscribe("onlr.chosen", follow)
 animation.follow = follow
 
--- an undo or another panel may have taken chosen frames away
-ecs.event.subscribe("onlr.changed", function()
+-- an undo, another panel or Aseprite may have taken chosen frames away
+local function forgetGone()
   local _, frames = animation.item((animation.sheet()))
   for i in pairs(state.chosen) do
     if i > #frames then
       state.chosen[i] = nil
     end
   end
-end)
+end
+ecs.event.subscribe("onlr.changed", forgetGone)
+ecs.event.subscribe("onlr.disk", forgetGone)
 
 ecs.event.subscribe("onlr.renamed", function(_, value)
   if state.file == value.from or state.file and state.file:sub(1, #value.from + 1) == value.from .. "/" then

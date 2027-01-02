@@ -10,6 +10,7 @@ local ffi = require("ffi")
 local project = require("project")
 local shared = require("shared")
 local resolve = require("resolve")
+local drawings = require("drawings")
 
 local tile = {}
 
@@ -74,7 +75,7 @@ end
 -- Images
 
 -- Images as the panels draw them, by their path in the project: made once, and again when the file changes on disk.
-local textures = {} ---@type table<string, { texture: gpu.texture?, raw: any, thumbs: table<string, draw.image>?, width: integer, height: integer, error: string? }>
+local textures = {} ---@type table<string, { texture: gpu.texture?, raw: any, thumbs: table<string, draw.image>?, width: integer, height: integer, drawing: onlr.Drawing?, error: string? }>
 
 local function freeTexture(kept)
   if kept.texture then
@@ -85,6 +86,35 @@ local function freeTexture(kept)
   end
 end
 
+-- An image file's own pixels, ARGB, with what an Aseprite file holds beside them (DESIGN 6.9); nil and why when it cannot be read.
+---@return any raw
+---@return integer|string width or why
+---@return integer height
+---@return onlr.Drawing? drawing
+local function pixelsOf(path)
+  local file = project.folder() .. path
+  if drawings.is(file) then
+    local drawing, pixels, w, h = drawings.read(file)
+    if not drawing then
+      return nil, pixels, 0
+    end
+    local raw = ffi.new("uint32_t[?]", w * h)
+    for i = 0, w * h - 1 do
+      raw[i] = pixels[i * 4 + 3] * 0x1000000 + pixels[i * 4] * 0x10000 + pixels[i * 4 + 1] * 0x100 + pixels[i * 4 + 2]
+    end
+    return raw, w, h, drawing
+  end
+  local loaded, why = require("image").load(file, 1)
+  if not loaded then
+    return nil, why or "it cannot be read", 0
+  end
+  local w, h = draw.imageSize(loaded)
+  local raw = ffi.new("uint32_t[?]", w * h)
+  ffi.copy(raw, draw.imagePixels(loaded), w * h * 4)
+  draw.freeImage(loaded)
+  return raw, w, h
+end
+
 ---A texture of an image of the project, its colours multiplied by its alpha, as gpu takes them, plus raw ARGB pixels for tile thumbnails.
 ---@param path string
 function tile.texture(path)
@@ -92,17 +122,13 @@ function tile.texture(path)
   if kept then
     return kept
   end
-  local loaded, why = require("image").load(project.folder() .. path, 1)
-  if not loaded then
-    kept = { width = 0, height = 0, error = why or "it cannot be read" }
-  else
-    local w, h = draw.imageSize(loaded)
-    local pixels = draw.imagePixels(loaded)
+  local raw, w, h, drawing = pixelsOf(path)
+  if not raw then
+    kept = { width = 0, height = 0, error = w --[[@as string]] }
+  else ---@cast w integer
     local n = w * h
-    local raw = ffi.new("uint32_t[?]", n)
-    ffi.copy(raw, pixels, n * 4)
     local out = ffi.new("uint32_t[?]", n)
-    ffi.copy(out, pixels, n * 4)
+    ffi.copy(out, raw, n * 4)
     for i = 0, n - 1 do
       local p = out[i]
       local a = bit.rshift(p, 24)
@@ -113,13 +139,12 @@ function tile.texture(path)
         out[i] = bit.bor(bit.lshift(a, 24), bit.lshift(math.floor(r + 0.5), 16), bit.lshift(math.floor(g + 0.5), 8), math.floor(b + 0.5))
       end
     end
-    draw.freeImage(loaded)
     local texture, failure = gpu.texture(w, h, out)
     -- the palette draws the tiles at whole steps of their pixels, each a sharp square, as LÖVE's "nearest" filter (DESIGN 13.10)
     if texture then
       gpu.setTextureFilter(texture, "nearest")
     end
-    kept = { texture = texture, raw = raw, thumbs = {}, width = w, height = h, error = (not texture) and failure or nil }
+    kept = { texture = texture, raw = raw, thumbs = {}, width = w, height = h, drawing = drawing, error = (not texture) and failure or nil }
   end
   textures[path] = kept
   return kept

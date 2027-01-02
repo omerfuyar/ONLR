@@ -4,11 +4,16 @@
 
 local data = require("onlr.library.data")
 local life = require("onlr.library.life")
+local aseprite = require("onlr.library.aseprite")
 
 local assets = {}
 
 -- Gives an image the pixels of its file as it is now; false when it needs another image, as of another size or format.
 local function repaint(image, path)
+  -- an Aseprite file's frames and tags may be others though its sheet is as large, so it gets a new image, which onlr.animation notices
+  if aseprite.is(path) then
+    return false
+  end
   local ok, pixels = pcall(love.image.newImageData, path)
   if not ok or image:isCompressed() or image:getTextureType() ~= "2d" then
     return false

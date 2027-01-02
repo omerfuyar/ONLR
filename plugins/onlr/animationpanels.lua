@@ -145,11 +145,13 @@ function Sheet:view(surface)
   local columns, rows = model.cells(sheet.grid, image.width, image.height)
   self.image, self.grid, self.cells = image, sheet.grid, { columns = columns, rows = rows }
   local item = animation.item(sheet)
+  local owner = animation.owner(sheet)
   return ui.column({ id = "root", grow = 1 }, {
     self:canvas(image),
     ui.separator(),
     ui.row({ padding = 4, gap = 8 }, {
-      ui.text(columns * rows == 0 and "The grid's frames are larger than the image. Change Grid in the inspector."
+      ui.text(owner and ("Draw frames and name tags in Aseprite. Each tag of %s is an animation."):format(owner)
+        or columns * rows == 0 and "The grid's frames are larger than the image. Change Grid in the inspector."
         or ("Click a frame, or drag over several, to add them to %s."):format(item and item.name or "a new animation"), { grow = 1, style = STYLES.note }),
       ui.text(("%d × %d frames"):format(columns, rows), { style = STYLES.note, tooltip = "How many frames the grid cuts out of the image" }),
     }),
@@ -249,6 +251,17 @@ function Sheet:drawFrames(surface)
   end
 end
 
+-- Chooses the chosen animation's frame that stands at a place of the sheet.
+function Sheet:find(column, row)
+  local _, frames = animation.item((animation.sheet()))
+  for i, frame in ipairs(frames) do
+    if frame.column == column and frame.row == row then
+      animation.press(i)
+      return
+    end
+  end
+end
+
 function Sheet:event(event)
   follows(self, event)
   local kind, x, y = event.type, (event.x or 0) / self.scale, (event.y or 0) / self.scale
@@ -267,7 +280,12 @@ function Sheet:event(event)
     if not column then
       return
     end
-    self.drag = { from = { column, row }, to = { column, row } }
+    if animation.sheet().drawing then
+      -- an Aseprite file's frames are where its tags have them, so a click finds one in the strip
+      self:find(column, row)
+    else
+      self.drag = { from = { column, row }, to = { column, row } }
+    end
   elseif kind == "pointerMove" then
     local column, row = self:cellAt(x, y)
     if self.drag and column then
@@ -367,8 +385,9 @@ end
 -- The list of the component's animations; the one that the game plays first has the triangle, as a state machine's first state has.
 function Frames:list(sheet)
   local nodes, first = {}, model.first(sheet)
+  local owner = animation.owner(sheet)
   for i, item in ipairs(sheet.animations) do
-    nodes[i] = { id = i, name = item.name, label = { ui.icon("play", { color = i == first and "accent" or "#00000000" }), " " .. item.name } }
+    nodes[i] = { id = i, name = item.name, color = item.lost and "textDim" or nil, label = { ui.icon("play", { color = i == first and "accent" or "#00000000" }), " " .. item.name } }
   end
   return ui.column({ width = 190, padding = 4, gap = 4 }, {
     ui.tree(nodes, {
@@ -390,21 +409,23 @@ function Frames:list(sheet)
         self:itemMenu(sheet, index)
       end,
     }),
-    ui.button("New animation", { id = "new", stretch = true, tooltip = "Add an animation without frames", onClick = function()
+    ui.button("New animation", { id = "new", stretch = true, disabled = owner ~= nil,
+      tooltip = owner and ("Each tag of %s is an animation. Add a tag in Aseprite"):format(owner) or "Add an animation without frames", onClick = function()
       animation.add(false)
     end }),
   })
 end
 
 function Frames:itemMenu(sheet, index)
-  local entries = { { label = "New animation", onClick = function() animation.add(false) end } }
+  local owned, item = sheet.drawing ~= nil, sheet.animations[index]
+  local entries = { { label = "New animation", enabled = not owned, onClick = function() animation.add(false) end } }
   if index then
     entries = {
-      { label = "Play first", enabled = model.first(sheet) ~= index, tooltip = "Make this the animation that the game plays first", onClick = animation.playFirst },
-      { label = "Rename", keys = "{onlr.renameNode}", onClick = function() animation.actions:renameChosen() end },
-      { label = "Duplicate", keys = "Ctrl+D", onClick = function() animation.add(true) end },
+      { label = "Play first", enabled = model.first(sheet) ~= index and not item.lost, tooltip = "Make this the animation that the game plays first", onClick = animation.playFirst },
+      { label = "Rename", keys = "{onlr.renameNode}", enabled = not owned, onClick = function() animation.actions:renameChosen() end },
+      { label = "Duplicate", keys = "Ctrl+D", enabled = not owned, onClick = function() animation.add(true) end },
       { line = true },
-      { label = "Delete", keys = "{onlr.deleteChosen}", onClick = function()
+      { label = "Delete", keys = "{onlr.deleteChosen}", enabled = not owned or item.lost, onClick = function()
         state.onList = true
         animation.actions:deleteChosen()
       end },
@@ -428,6 +449,7 @@ function Frames:frameMenu(sheet, frames)
     end },
   }
   local count, first = animation.count()
+  local owned = sheet.drawing ~= nil
   local mark = first and frames[first] and frames[first].mark or ""
   for _, name in ipairs(model.marks(sheet)) do
     entries[#entries + 1] = { label = name, checked = name == mark, onClick = function() animation.setMark(name) end }
@@ -436,18 +458,20 @@ function Frames:frameMenu(sheet, frames)
     entries[#entries + 1] = { label = "Remove mark", onClick = function() animation.setMark("") end }
   end
   entries[#entries + 1] = { line = true }
-  entries[#entries + 1] = { label = "Reverse", enabled = count > 1, tooltip = "Turn the order of the chosen frames round", onClick = animation.reverse }
-  entries[#entries + 1] = { label = "Duplicate", keys = "Ctrl+D", onClick = function() animation.actions:duplicateChosen() end }
+  entries[#entries + 1] = { label = "Reverse", enabled = count > 1 and not owned, tooltip = "Turn the order of the chosen frames round", onClick = animation.reverse }
+  entries[#entries + 1] = { label = "Duplicate", keys = "Ctrl+D", enabled = not owned, onClick = function() animation.actions:duplicateChosen() end }
   entries[#entries + 1] = { label = "Copy", keys = "Ctrl+C", onClick = function() animation.actions:copyChosen() end }
-  entries[#entries + 1] = { label = "Paste", keys = "Ctrl+V", enabled = state.copied ~= nil, onClick = function() animation.actions:paste() end }
+  entries[#entries + 1] = { label = "Paste", keys = "Ctrl+V", enabled = state.copied ~= nil and not owned, onClick = function() animation.actions:paste() end }
   entries[#entries + 1] = { line = true }
-  entries[#entries + 1] = { label = "Delete", keys = "{onlr.deleteChosen}", onClick = function() animation.actions:deleteChosen() end }
+  entries[#entries + 1] = { label = "Delete", keys = "{onlr.deleteChosen}", enabled = not owned, onClick = function() animation.actions:deleteChosen() end }
   self.panel:openMenu(entries)
 end
 
 -- The row over the strip: playing, the animation's loop and time, and the chosen frames' time and mark.
-function Frames:head(item, frames)
+---@param owner string? the Aseprite file that holds the frames
+function Frames:head(item, frames, owner)
   local count, first = animation.count()
+  local _, path = animation.image(drawn.nodeAt(state.file, state.path), true)
   local frame = first and frames[first]
   local mixed, marks = false, false
   for i in pairs(state.chosen) do
@@ -465,8 +489,9 @@ function Frames:head(item, frames)
       onChange = animation.setLoop }),
     ui.text(("%d %s, %s"):format(#frames, #frames == 1 and "frame" or "frames", seconds(model.time(frames))), { id = "total", style = STYLES.note, grow = 1 }),
     ui.text("Time", { color = "textDim" }),
-    ui.number(frame and not mixed and frame.duration or nil, { id = "time", width = 84, min = 0.001, step = 0.001, digits = 3, unit = "s", disabled = not frame,
-      optional = mixed, placeholder = mixed and "Several" or nil, tooltip = frame and ("Seconds that %s shows"):format(of) or "Choose a frame to change its time",
+    ui.number(frame and not mixed and frame.duration or nil, { id = "time", width = 84, min = 0.001, step = 0.001, digits = 3, unit = "s", disabled = not frame or owner ~= nil,
+      optional = mixed, placeholder = mixed and "Several" or nil, tooltip = owner and ("The times are those of %s. Change them in Aseprite"):format(owner)
+        or frame and ("Seconds that %s shows"):format(of) or "Choose a frame to change its time",
       onSubmit = function(value)
         if value then
           animation.setTime(value)
@@ -481,6 +506,9 @@ function Frames:head(item, frames)
         end
         animation.setMark(text)
       end }),
+    owner and path and ui.button("Open file", { id = "open", tooltip = ("Open %s in %s; what you save there shows here"):format(owner, shared.placeOf(path)), onClick = function()
+      shared.openFile(path)
+    end }) or false,
   })
 end
 
@@ -492,16 +520,20 @@ function Frames:view(surface)
     return nothing(self.panel)
   end
   local item, frames, wrong = animation.item(sheet)
-  local image = animation.image(node)
+  local image, owner = animation.image(node), animation.owner(sheet)
   local body
   if not item then
     body = ui.column({ grow = 1, padding = 8 }, { fields.empty("Add an animation, or click a frame on the sheet to start one.") })
   elseif wrong then
     body = ui.column({ grow = 1, padding = 8 }, { ui.notice("warning", ("%s has frames that cannot be read: %s. Correct them in the inspector."):format(item.name, wrong)) })
+  elseif item.lost then
+    body = ui.column({ grow = 1, padding = 8 }, { ui.notice("info", ("%s has no tag named %s, so the game cannot play it. Give a tag this name in Aseprite, or delete it here. Until then its marks and Loop are kept.")
+      :format(owner, item.name)) })
   else
+    self.owned = owner ~= nil
     self.frames, self.grid, self.image = frames, sheet.grid, image and image.texture and image or nil
     body = ui.column({ grow = 1 }, {
-      self:head(item, frames),
+      self:head(item, frames, owner),
       ui.separator(),
       frames[1] and self:strip(sheet, math.max(1, surface.height / surface.scale - 100)) or ui.column({ grow = 1, padding = 8 }, { fields.empty("Click frames on the sheet to add them.") }),
     })
@@ -675,7 +707,7 @@ function Frames:at(x)
     if x >= place.x and x < place.x + place.width then
       index = i
     end
-    if math.abs(x - place.x - place.width) <= math.min(EDGE, place.width / 2) then
+    if not self.owned and math.abs(x - place.x - place.width) <= math.min(EDGE, place.width / 2) then
       edge = i
     end
   end
@@ -699,11 +731,11 @@ function Frames:press(event, x)
   elseif index then
     local how = event.ctrl and "toggle" or event.shift and "range" or nil
     -- a press on one of several chosen frames keeps them, so a drag moves them all; the release chooses it alone
-    local keeps = not how and state.chosen[index]
+    local keeps = not how and state.chosen[index] and not self.owned
     if not keeps then
       animation.press(index, how)
     end
-    self.drag = not how and { kind = "move", x = x, index = keeps and index or nil } or nil
+    self.drag = not how and not self.owned and { kind = "move", x = x, index = keeps and index or nil } or nil
   else
     animation.choose({})
   end
@@ -779,7 +811,7 @@ end
 
 -- what a test reads of the panel: its elements' rectangles, and its frames' places in the strip, in layout units
 function Frames:testState()
-  local rects, places = fields.rects(self.panel, { "add", "new", "play", "loop", "time", "mark", "strip", "picture", "animations" }), {}
+  local rects, places = fields.rects(self.panel, { "add", "new", "play", "loop", "time", "mark", "open", "strip", "picture", "animations" }), {}
   for i, place in ipairs(self.places) do
     places[i] = { x = place.x, width = place.width, y = self.room.y + 20, ruler = rects.strip.y + 6, flag = fields.rects(self.panel, { "strip:" .. i })["strip:" .. i] }
   end

@@ -8,6 +8,7 @@ local treeview = part("treeview")
 
 local graph = require("onlr.library.graph")
 local shaders = require("onlr.library.shader")
+local data = require("onlr.library.data")
 
 local shaderview = {}
 
@@ -101,7 +102,7 @@ local function pictureOf(view)
     return checkerImage()
   end
   if images[view.image] == nil then
-    local ok, made = pcall(love.graphics.newImage, view.image)
+    local ok, made = pcall(data.load, "image", view.image)
     images[view.image] = ok and made or false
   end
   return images[view.image] or checkerImage()
@@ -228,10 +229,10 @@ local function draw(view)
   love.graphics.pop()
   view.drawn = love.timer.getTime()
   view.waiting = true
-  local data = treeview.swapped(view.canvas, view.swapped)
+  local pixels = treeview.swapped(view.canvas, view.swapped)
   send({ type = "shaderFrame", id = view.id, width = w, height = h, time = clockOf(view.path).time, blocks = view.kind == "blocks" and view.blocks or nil },
-    data:getString())
-  data:release()
+    pixels:getString())
+  pixels:release()
 end
 
 ---What the editor asks: a picture of an ira-shader, its size, its picture, whether time stands still, and for a graph panel the

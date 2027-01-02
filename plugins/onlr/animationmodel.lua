@@ -1,10 +1,12 @@
 -- The animations that the Animation workspace draws (DESIGN 13.14), as data: a sheet's grid, the frames of each animation, one after another,
 -- and the changes that the workspace makes of them. It knows no panel and no project, so a test calls it alone.
--- The component holds frames as runs, such as columns 1-4 of row 1 for 0.1 seconds each (DESIGN 10.3); here each frame stands alone, and
--- write makes runs of them again, as few as there can be.
+-- The component holds frames as runs, such as columns 1-4 of row 1 for 0.1 seconds each, and marks by their frames' numbers (DESIGN 10.3); here
+-- each frame stands alone with its mark, and write and marksOf make runs and marks of them again, as few runs as there can be.
+-- Over an Aseprite file the frames are the file's, and only the marks and Loop the component's (DESIGN 13.14): follow and kept.
 
 local format = require("format")
 local resolve = require("resolve")
+local drawings = require("drawings")
 
 local model = {}
 
@@ -17,12 +19,16 @@ local model = {}
 ---@class onlr.editor.Animation an item of the component's animations, whole, as its frames are runs there
 ---@field name string
 ---@field loop boolean
----@field frames { columns: string, rows: string, duration: number, mark: string? }[]
+---@field frames { columns: string, rows: string, duration: number }[]
+---@field marks { frame: integer, name: string }[]? nil without any
+---@field own { columns: string, rows: string, duration: number }[]? the component's frames, which wait while the image is an Aseprite file
+---@field lost boolean? it is named as no tag of the Aseprite file
 
 ---@class onlr.editor.Sheet a component's values, each whole
 ---@field grid { frameWidth: number, frameHeight: number, left: number, top: number, spacing: number }
 ---@field animations onlr.editor.Animation[]
 ---@field first string
+---@field drawing onlr.Drawing? what the image holds when it is an Aseprite file
 
 -- A value with its declaration's defaults for the fields that it lacks, also inside.
 local function whole(decl, value)
@@ -54,13 +60,60 @@ function model.read(values, info)
   for _, decl in ipairs(info and info.properties or {}) do
     out[decl.name] = whole(decl, out[decl.name])
   end
-  -- a run without a mark holds none, so an edit writes no empty ones
+  -- an animation without marks holds none, so an edit writes no empty list
   for _, animation in ipairs(type(out.animations) == "table" and out.animations or {}) do
-    for _, run in ipairs(animation.frames) do
-      run.mark = run.mark ~= "" and run.mark or nil
-    end
+    animation.marks = animation.marks and animation.marks[1] and animation.marks or nil
   end
   return out --[[@as onlr.editor.Sheet]]
+end
+
+-- An Aseprite file
+
+---Puts an Aseprite file's frames into a component's values: its grid, and an animation for each tag, with the marks and the loop of the
+---component's of that name. Those of no tag's name come after them, without frames.
+---@param sheet onlr.editor.Sheet
+---@param drawing onlr.Drawing
+function model.follow(sheet, drawing)
+  local own, list = {}, {}
+  for _, animation in ipairs(sheet.animations) do
+    own[animation.name] = animation
+  end
+  for i, tag in ipairs(drawing.tags) do
+    local frames = {}
+    for n, frame in ipairs(tag.frames) do
+      local column, row = drawings.cell(drawing, frame)
+      frames[n] = { column = column, row = row, duration = drawing.times[frame], mark = "" }
+    end
+    local kept = own[tag.name]
+    list[i] = { name = tag.name, loop = not kept or kept.loop, frames = model.write(frames), marks = kept and kept.marks, own = kept and kept.frames }
+  end
+  for _, tag in ipairs(drawing.tags) do
+    own[tag.name] = nil
+  end
+  for _, animation in ipairs(sheet.animations) do
+    if own[animation.name] == animation then
+      list[#list + 1] = { name = animation.name, loop = animation.loop, frames = {}, marks = animation.marks, own = animation.frames, lost = true }
+    end
+  end
+  sheet.drawing, sheet.animations = drawing, list
+  sheet.grid = { frameWidth = drawing.width, frameHeight = drawing.height, left = 0, top = 0, spacing = drawing.spacing }
+end
+
+---The animations as the component holds them: over an Aseprite file, only those that say more than their tag does.
+---@param sheet onlr.editor.Sheet
+---@return table[]
+function model.kept(sheet)
+  if not sheet.drawing then
+    return sheet.animations
+  end
+  local list = {}
+  for _, animation in ipairs(sheet.animations) do
+    local own = animation.own and animation.own[1] and animation.own or nil
+    if not animation.loop or animation.marks or own then
+      list[#list + 1] = { name = animation.name, loop = animation.loop, frames = own, marks = animation.marks }
+    end
+  end
+  return list
 end
 
 -- Frames
@@ -91,25 +144,44 @@ function model.frames(animation)
     if not columns or not rows then
       wrong = wrong or ("columns %q, rows %q"):format(tostring(run.columns), tostring(run.rows))
     else
-      local mark = run.mark or ""
       for _, row in ipairs(rows) do
         for _, column in ipairs(columns) do
-          frames[#frames + 1] = { column = column, row = row, duration = run.duration, mark = mark }
-          mark = ""
+          frames[#frames + 1] = { column = column, row = row, duration = run.duration, mark = "" }
         end
       end
+    end
+  end
+  for _, mark in ipairs(animation.marks or {}) do
+    if frames[mark.frame] then
+      frames[mark.frame].mark = mark.name
     end
   end
   return frames, wrong
 end
 
--- The last frame that goes on from one in even steps of a column, or of a row, for the same time and with no mark of its own.
+---The marks of frames, by their numbers; nil without any.
+---@param frames onlr.editor.Frame[]
+---@param before { frame: integer, name: string }[]? the marks as they were, of which those past the last frame stay, as an Aseprite file's tag may
+---get longer again
+---@return { frame: integer, name: string }[]?
+function model.marksOf(frames, before)
+  local marks = {}
+  for i, frame in ipairs(frames) do
+    marks[#marks + 1] = frame.mark ~= "" and { frame = i, name = frame.mark } or nil
+  end
+  for _, mark in ipairs(before or {}) do
+    marks[#marks + 1] = mark.frame > #frames and mark or nil
+  end
+  return marks[1] and marks or nil
+end
+
+-- The last frame that goes on from one in even steps of a column, or of a row, for the same time.
 local function reach(frames, from, along, across)
   local first, step, last = frames[from], nil, from
   for i = from + 1, #frames do
     local frame, before = frames[i], frames[i - 1]
     local by = frame[along] - before[along]
-    if frame[across] ~= first[across] or frame.duration ~= first.duration or frame.mark ~= "" or math.abs(by) ~= 1 or step and by ~= step then
+    if frame[across] ~= first[across] or frame.duration ~= first.duration or math.abs(by) ~= 1 or step and by ~= step then
       break
     end
     step, last = by, i
@@ -117,9 +189,9 @@ local function reach(frames, from, along, across)
   return last
 end
 
----Frames as runs, as few as go on in one direction: a mark starts a run, as it is its first frame's.
+---Frames as runs, as few as go on in one direction.
 ---@param frames onlr.editor.Frame[]
----@return { columns: string, rows: string, duration: number, mark: string? }[]
+---@return { columns: string, rows: string, duration: number }[]
 function model.write(frames)
   local runs, i = {}, 1
   while frames[i] do
@@ -129,8 +201,7 @@ function model.write(frames)
     local function text(name, long)
       return long and last > i and ("%d-%d"):format(first[name], frames[last][name]) or tostring(first[name])
     end
-    runs[#runs + 1] = { columns = text("column", across >= down), rows = text("row", down > across), duration = first.duration,
-      mark = first.mark ~= "" and first.mark or nil }
+    runs[#runs + 1] = { columns = text("column", across >= down), rows = text("row", down > across), duration = first.duration }
     i = last + 1
   end
   return runs
@@ -314,10 +385,10 @@ end
 function model.marks(sheet)
   local names, seen = {}, {}
   for _, animation in ipairs(sheet.animations) do
-    for _, run in ipairs(animation.frames) do
-      if run.mark and run.mark ~= "" and not seen[run.mark] then
-        seen[run.mark] = true
-        names[#names + 1] = run.mark
+    for _, mark in ipairs(animation.marks or {}) do
+      if mark.name ~= "" and not seen[mark.name] then
+        seen[mark.name] = true
+        names[#names + 1] = mark.name
       end
     end
   end
