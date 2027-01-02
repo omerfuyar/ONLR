@@ -294,7 +294,9 @@ end
 function Voice:tell()
   local feed = self.feed
   if not feed then
-    return self.source:tell()
+    -- LÖVE counts on through the loops of a sound that streams
+    local at, length = self.source:tell(), self.source:getDuration()
+    return self.source:isLooping() and length > 0 and at % length or at
   elseif self.state == "stopped" then
     return ((self.startAt or feed.first) - feed.first) / feed.rate
   end
