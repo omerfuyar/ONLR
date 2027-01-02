@@ -93,7 +93,8 @@ Recommendations from reviews of what was merged since 2026-12-27, `af8af70` to `
 
 **What the parts know of each other** (DESIGN 0.1, rule 7, and 11.2), as the owner found on 2027-01-02
 
-- **P2 · Parts of the sound and animation panels are OpenECS-std's.** `plugins/onlr/soundpanels.lua:484` and `animationpanels.lua:561` draw the same ruler of seconds twice; `soundpanels.lua:958` draws the faders and takes their drags; `picture.lua` moves and zooms a picture. None of them knows ONLR (DESIGN 13.1). OpenECS's TODO.md, Review, lists the elements; use them here once they are there. Size: M.
+- **P2 · Parts of the sound and animation panels are OpenECS-std's.** `plugins/onlr/soundpanels.lua:483` and `animationpanels.lua:561` draw the same ruler of seconds twice; `picture.lua` moves and zooms a picture. None of them knows ONLR (DESIGN 13.1). OpenECS's TODO.md, Review, lists the elements; use them here once they are there. Size: M.
 
 **Engine and packages**
 
+- **P2 · A component that needs another package's is an error in every project without that package.** `packages/shadows/components/particles.lua` needs `particles.emitter`, and the preview reads every component type of a package to describe it (`plugins/onlr/runner/preview.lua:366`, `packages/onlr/library/component.lua:541`), so a project with `shadows` and without `particles` shows a red error in the console at each start, though nothing of it uses the component. **Design**, for what Add component shows: the component dimmed, with "Needs the package particles" (recommended: it says what the package can do, and how to have it); choosing it adds the package too; or nothing until the package is there. In each, a node that uses it says what it lacks, as it does now. Size: S.

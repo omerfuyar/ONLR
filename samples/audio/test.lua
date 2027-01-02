@@ -194,6 +194,20 @@ check.run(function()
   check.frames(1)
   near(cut:getDuration(), humLength - 0.1, "a changed part is taken, and an end of 0 is the file's")
 
+  -- A whole file that streams and loops tells its place in the file, also after the first round.
+  local round = newSource({ sound = { path = "sounds/beep.wav", stream = true }, looping = true })
+  round:play()
+  local length, far = round:getDuration(), 0
+  local stops = love.timer.getTime() + 4 * length
+  while love.timer.getTime() < stops do
+    love.timer.sleep(0.01)
+    check.frames(1)
+    far = math.max(far, round:tell())
+  end
+  check.equal(round:isPlaying(), true, "a streamed file loops")
+  check.ok(far < length and far > length / 3, ("and tells where it is in the file: %g of %g"):format(far, length))
+  round:stop()
+
   -- A part that streams, and a loop that goes back to another place than its start: no gap, and told from the part's start.
   local loop = newSource({
     sound = { path = "sounds/song.wav", stream = true }, looping = true, part = { from = 0.1, to = 0.5, loopFrom = 0.4 },

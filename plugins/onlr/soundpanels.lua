@@ -24,8 +24,8 @@ local RULER, NEAR, SIDE, FLAG = 20, 6, 12, 10
 local BAR = 2
 -- the ruler's steps in seconds, of which it takes the first that leaves room for its numbers
 local RULER_STEPS = { 0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 30, 60, 300 }
--- the fader's knob, and its channel's width
-local KNOB, CHANNEL = 10, 92
+-- a channel's width in the mixer
+local CHANNEL = 92
 
 -- A file's name without its folders.
 local function nameOf(path)
@@ -253,7 +253,7 @@ function Sounds:testState()
   return { groups = groups, rects = fields.rects(self.panel, rows) }
 end
 
--- The Wave and the Mixer panels that are open, whose drag Escape ends.
+-- The Wave panels that are open, whose drag Escape ends; a fader ends its own.
 local open = {} ---@type table<{ cancel: fun(self: any), drag: any }, true>
 
 local REDRAW = { "onlr.sounds", "onlr.chosen", "onlr.heard", "onlr.state" }
@@ -814,7 +814,7 @@ ecs.panel.registerType(ui.panelType({
 
 ---@class onlr.editor.MixerPanel
 ---@field panel ecs.Panel
----@field drag any the fader that moves, and its volume, or nil: { id: string, kind: integer?, value: number, start: number, moved: boolean? }
+---@field drag {id: string, value: number}? the fader that moves, and its volume
 ---@field channels onlr.editor.Channel[]
 ---@field mixer any the onlr.editor.Mixer that shows, or nil
 local Mixer = {}
@@ -827,9 +827,7 @@ local function watch()
 end
 
 function Mixer.create(panel)
-  local self = setmetatable({ panel = panel, channels = {}, scale = 1 }, Mixer)
-  open[self] = true
-  return self
+  return setmetatable({ panel = panel, channels = {} }, Mixer)
 end
 
 -- The mixer's kinds with one changed, as its list is written whole.
@@ -879,8 +877,10 @@ function Mixer:addKind()
   })
 end
 
--- A channel: its name, its fader, its volume as a number, and for a kind, whether it plays one sound at a time.
-function Mixer:channel(channel)
+-- A channel: its name, its fader with how loud it is now, its volume as a number, and for a kind, whether it plays one sound at a time.
+---@param channel onlr.editor.Channel
+---@param level number
+function Mixer:channel(channel, level)
   local kind = channel.kind
   local shown = self.drag and self.drag.id == channel.id and self.drag.value or channel.volume
   return ui.column({
@@ -898,7 +898,25 @@ function Mixer:channel(channel)
     end or nil,
   }, {
     ui.text(channel.name, { tooltip = kind and "The sounds whose Kind is " .. channel.name or "Every sound" }),
-    ui.space({ id = "fader:" .. channel.id, grow = 1, width = 44, tooltip = "Drag to change the volume; double-click for 100%" }),
+    ui.slider(channel.volume, { id = "fader:" .. channel.id, vertical = true, grow = 1, step = 0.01, reset = 1, level = math.min(1, level),
+      tooltip = "Drag to change the volume; double-click for 100%",
+      onChange = function(value)
+        self.drag = { id = channel.id, value = value }
+        self:setVolume(kind, value, true)
+      end,
+      -- a press that moved nothing is no change
+      onSubmit = function(value)
+        if self.drag then
+          self.drag = nil
+          self:setVolume(kind, value)
+        end
+      end,
+      onCancel = function()
+        if self.drag then
+          self.drag = nil
+          self:setVolume(kind, channel.volume, self.mixer.running == nil)
+        end
+      end }),
     ui.number(math.floor(shown * 100 + 0.5), { id = "volume:" .. channel.id, width = 64, min = 0, max = 100, step = 1, unit = "%", tooltip = "Volume",
       onChange = function(value, dragging)
         if dragging then
@@ -915,8 +933,7 @@ function Mixer:channel(channel)
   })
 end
 
-function Mixer:view(surface)
-  self.surface, self.scale = surface, surface.scale
+function Mixer:view()
   local mixer = sound.mixer()
   self.mixer, self.channels = mixer, {}
   if not mixer then
@@ -926,9 +943,10 @@ function Mixer:view(surface)
   for i, kind in ipairs(mixer.values.kinds) do
     self.channels[i + 1] = { id = tostring(i), name = kind.name, volume = kind.volume, kind = i, single = kind.single }
   end
-  local row = {}
+  local row, levels, whole = {}, sound.levels()
   for i, channel in ipairs(self.channels) do
-    row[i] = self:channel(channel)
+    local volume = self.drag and self.drag.id == channel.id and self.drag.value or channel.volume
+    row[i] = self:channel(channel, channel.kind and (levels[channel.name] or 0) or whole * volume)
   end
   row[#row + 1] = ui.column({ grow = 0 }, {
     ui.button("+", { id = "addKind", tooltip = "Add a kind of sound, such as music", onClick = function() self:addKind() end }),
@@ -945,85 +963,6 @@ function Mixer:view(surface)
   })
 end
 
--- Draws each fader: its track, a bar of how loud the channel is now, and the knob.
-function Mixer:afterShow()
-  local surface = self.surface
-  self.surface, self.faders = nil, {}
-  local levels, whole = sound.levels()
-  for _, channel in ipairs(self.channels) do
-    local r = ui.rect(self.panel, "fader:" .. channel.id)
-    if r and r.height > KNOB then
-      self.faders[channel.id] = { rect = r, channel = channel }
-      local value = self.drag and self.drag.id == channel.id and self.drag.value or channel.volume
-      local room, x = r.height - KNOB, r.x + r.width / 2
-      local level = math.min(1, channel.kind and (levels[channel.name] or 0) or whole * value)
-      gpu.fill(surface, x - 2, r.y + KNOB / 2, 4, room, "field")
-      gpu.fill(surface, x - 2, r.y + KNOB / 2 + room * (1 - value), 4, room * value, "textDim")
-      gpu.fill(surface, x + 8, r.y + KNOB / 2, 5, room, "field")
-      gpu.fill(surface, x + 8, r.y + KNOB / 2 + room * (1 - level), 5, room * level, level >= 1 and "error" or "accent")
-      gpu.rounded(surface, x - 12, r.y + room * (1 - value), 24, KNOB, 3, "text")
-    end
-  end
-end
-
--- The fader under a place.
-function Mixer:faderAt(x, y)
-  for id, fader in pairs(self.faders or {}) do
-    local r = fader.rect
-    if x >= r.x and x < r.x + r.width and y >= r.y and y < r.y + r.height then
-      return id, fader
-    end
-  end
-end
-
-function Mixer:beforeEvent(event)
-  local x, y = (event.x or 0) / self.scale, (event.y or 0) / self.scale
-  local drag = self.drag
-  if event.type == "pointerDown" and event.button == 1 then
-    local id, fader = self:faderAt(x, y)
-    if not id then
-      return false
-    end
-    local channel, r = fader.channel, fader.rect
-    if (event.clicks or 1) >= 2 then
-      self:setVolume(channel.kind, 1)
-      return true
-    end
-    -- a press on the knob holds it where it is, and one beside it brings it there
-    local room = r.height - KNOB
-    local knob = r.y + room * (1 - channel.volume) + KNOB / 2
-    local hold = math.abs(knob - y) <= KNOB / 2 + 1 and knob - y or 0
-    self.drag = { id = id, kind = channel.kind, value = channel.volume, start = channel.volume, hold = hold, top = r.y + KNOB / 2, room = room }
-    drag = self.drag
-  elseif event.type == "pointerUp" and drag then
-    self.drag = nil
-    if drag.value ~= drag.start or drag.moved then
-      self:setVolume(drag.kind, drag.value)
-    end
-    self.panel:redraw()
-    return true
-  elseif event.type ~= "pointerMove" or not drag then
-    return false
-  end
-  local value = math.max(0, math.min(1, rounded(1 - (y + drag.hold - drag.top) / drag.room, 0.01)))
-  if value ~= drag.value then
-    drag.value, drag.moved = value, true
-    self:setVolume(drag.kind, value, true)
-  end
-  self.panel:redraw()
-  return true
-end
-
--- Escape leaves the dragged fader as it was.
-function Mixer:cancel()
-  local drag = self.drag
-  if drag then
-    self.drag = nil
-    self:setVolume(drag.kind, drag.start, self.mixer.running == nil)
-    self.panel:redraw()
-  end
-end
-
 function Mixer:event(event)
   if event.type == "shown" or event.type == "hidden" then
     watching[self] = event.type == "shown" or nil
@@ -1035,38 +974,34 @@ function Mixer:event(event)
 end
 
 function Mixer:destroy()
-  watching[self], open[self] = nil, nil
+  watching[self] = nil
   watch()
 end
 
 -- what a test reads of the panel: the channels, their faders' places, and how loud each is
 function Mixer:testState()
-  local faders = {}
-  for id, fader in pairs(self.faders or {}) do
-    local r = fader.rect
-    local room = r.height - KNOB
-    faders[id] = { x = r.x + r.width / 2, top = r.y + KNOB / 2, bottom = r.y + KNOB / 2 + room, knob = r.y + KNOB / 2 + room * (1 - fader.channel.volume) }
+  local ids = { "addMixer", "addKind", "keep" }
+  for _, channel in ipairs(self.channels) do
+    ids[#ids + 1] = "fader:" .. channel.id
   end
   local levels, whole = sound.levels()
-  return { channels = self.channels, faders = faders, levels = levels, whole = whole, running = self.mixer ~= nil and self.mixer.running ~= nil,
-    rects = fields.rects(self.panel, { "addMixer", "addKind", "keep" }) }
+  return { channels = self.channels, levels = levels, whole = whole, running = self.mixer ~= nil and self.mixer.running ~= nil,
+    rects = fields.rects(self.panel, ids) }
 end
 
 ecs.panel.registerType(ui.panelType({
-  name = "mixer", title = "Mixer", category = "Sound", open = "onlr.showMixer", surface = "gpu",
+  name = "mixer", title = "Mixer", category = "Sound", open = "onlr.showMixer",
   redrawOn = { "onlr.sounds", "onlr.heard", "onlr.state", "onlr.runningSounds" },
-  create = Mixer.create, view = Mixer.view, afterShow = Mixer.afterShow, beforeEvent = Mixer.beforeEvent, event = Mixer.event,
-  testState = Mixer.testState, destroy = Mixer.destroy,
+  create = Mixer.create, view = Mixer.view, event = Mixer.event, testState = Mixer.testState, destroy = Mixer.destroy,
 }))
 
 -- more particular than the Escape of every panel of ONLR's
 ecs.key.bind("onlr.wave", "Escape", "onlr.cancelSound")
-ecs.key.bind("onlr.mixer", "Escape", "onlr.cancelSound")
 
 local part = {}
 
 part.functions = {
-  cancelSound = { sig = "void()", doc = "Leave a dragged mark of a wave or a fader as it was, or else what cancelPick ends", fn = function()
+  cancelSound = { sig = "void()", doc = "Leave a dragged mark of a wave as it was, or else what cancelPick ends", fn = function()
     for panel in pairs(open) do
       if panel.drag then
         panel:cancel()

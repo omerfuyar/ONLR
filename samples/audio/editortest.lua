@@ -100,12 +100,13 @@ return {
     local before = panel("wave").heard[1].volume
 
     -- a fader is heard while it is dragged, and written at its end, as one change
-    local function fader(id)
-      local r, at = test.rect(ids["onlr.mixer"]), panel("mixer").faders[id]
-      return r.x + at.x, r.y + at.knob, r.y + at.top, r.y + at.bottom
+    local function fader(id, volume)
+      -- the knob is 14 across, as the setting ui.checkSize says
+      local r, at, half = test.rect(ids["onlr.mixer"]), panel("mixer").rects["fader:" .. id], 7
+      local top, bottom = r.y + at.y + half, r.y + at.y + at.height - half
+      return r.x + at.x + half, bottom - (bottom - top) * volume, top, bottom
     end
-    local x, knob, top, bottom = fader("1")
-    near(knob, (top + bottom) / 2, 1, "music is at a half")
+    local x, knob, top, bottom = fader("1", 0.5)
     drag(x, knob, x, bottom - (bottom - top) * 0.25, function()
       test.waitUntil(function()
         local now = panel("wave").heard[1]
@@ -122,7 +123,7 @@ return {
     test.wait(0.2)
     test.match(node("m1x000").mixer.kinds[1].volume, 0.5, "undo gives it back")
     -- Escape leaves it as it was
-    x, knob, top = fader("master")
+    x, knob, top = fader("master", 0.5)
     test.press(x, knob)
     test.move(x, top)
     test.key("Escape")
@@ -228,7 +229,7 @@ return {
       return panel("mixer").running and (panel("mixer").levels.music or 0) > 0.005
     end, 30, "the mixer shows the running game")
     apart()
-    x, knob, top, bottom = fader("1")
+    x, knob, top, bottom = fader("1", 0.5)
     drag(x, knob, x, bottom - (bottom - top) * 0.75)
     test.waitUntil(function()
       return panel("mixer").rects.keep ~= nil
