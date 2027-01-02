@@ -93,8 +93,9 @@ return {
       after = found or after
     end
     local function shows(what)
+      -- the first picture is there before the panel has drawn it, and so has its place
       check(waitUntil(test, function()
-        return state().width > 0
+        return state().width > 0 and state().at
       end, 30), what .. ": " .. tostring(state().note))
     end
     check(waitUntil(test, function() return test.call("onlr.previewReady") end, 60), "the preview runs")

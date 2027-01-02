@@ -51,7 +51,7 @@ ONLR is the visual editor LÖVE never had, without taking LÖVE away: a project 
 4. **Data, not generated code.** The editor writes data, and a fixed engine reads it. The only code in a project is the user's, the engine's and that of its libraries. A graph is data too: the engine builds its code in memory, and no file of it is written (6.8).
 5. **One renderer.** LÖVE draws everything the user sees of a game, in the editor too (12.3).
 6. **The engine's components are written as the user's are.** They use only what a script can use (2.1).
-7. **Parts stand alone.** The engine knows no library and nothing of the editor, and a library does not know the engine. The editor knows a game by its files and by what LÖVE tells it (12.5).
+7. **Parts stand alone.** The engine knows no library and nothing of the editor, and a library does not know the engine. The editor knows a game by its files and by what LÖVE tells it (12.5), and has tools for the engine's own components alone, such as the Shape tool for `onlr.shape`. Neither the engine nor the editor knows a package: not by its name, and not by what only its types have, which is its name in other words. What one package can give the editor, any other can give the same way (11.2).
 8. **Files are Lua tables.** Every data file of ONLR is a Lua file that returns a table, with definitions that guide a code editor (4).
 9. **Few dependencies.** A library is included only when it earns its place (11.2).
 10. **Easy to set up.** One archive holds everything that making and running a game needs, and nothing is installed (15.3).
