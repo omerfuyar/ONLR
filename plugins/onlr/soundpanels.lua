@@ -18,12 +18,10 @@ local sound = require("soundstate")
 local STYLES = ui.styles()
 local state = sound.state
 
--- The ruler's height over the wave, how near a press finds a mark, the room at the wave's ends, and a mark's flag
-local RULER, NEAR, SIDE, FLAG = 20, 6, 12, 10
+-- how near a press finds a border between two files' chances
+local NEAR = 6
 -- a bar of the drawn wave, and the room to the next
 local BAR = 2
--- the ruler's steps in seconds, of which it takes the first that leaves room for its numbers
-local RULER_STEPS = { 0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 30, 60, 300 }
 -- a channel's width in the mixer
 local CHANNEL = 92
 
@@ -253,7 +251,7 @@ function Sounds:testState()
   return { groups = groups, rects = fields.rects(self.panel, rows) }
 end
 
--- The Wave panels that are open, whose drag Escape ends; a fader ends its own.
+-- The Wave panels that are open, whose drag of a border Escape ends; a mark and a fader end their own.
 local open = {} ---@type table<{ cancel: fun(self: any), drag: any }, true>
 
 local REDRAW = { "onlr.sounds", "onlr.chosen", "onlr.heard", "onlr.state" }
@@ -270,22 +268,19 @@ ecs.panel.registerType(ui.panelType({
 
 ---@class onlr.editor.WavePanel
 ---@field panel ecs.Panel
----@field zoom number layout units for each second
----@field scroll number the seconds at the left edge
----@field zoomed boolean? the user chose the zoom
----@field drag any what a press moves, or nil: { mark: onlr.editor.WaveMark?, border: integer?, pan: number?, x: number }
+---@field drag { border: integer }? the border that a press moves
+---@field onBorder boolean? whether the pointer is at a border
 ---@field part any the part while a mark is dragged, or nil: { from: number, to: number, loopFrom: number }
 ---@field shares number[]? the chances while a border is dragged
 ---@field one any the sound that shows, an onlr.editor.Sound, or nil
 ---@field wave any its onlr.editor.Wave, or nil until it was read
----@field rect any the wave's place, or nil before it was drawn
 ---@field sharesRect any the bar's of chances
 local Wave = {}
 Wave.__index = Wave
 
 function Wave.create(panel)
   panel:acceptDrops({ "onlr.sound", "file-list" })
-  local self = setmetatable({ panel = panel, zoom = 100, scroll = 0, scale = 1 }, Wave)
+  local self = setmetatable({ panel = panel, scale = 1 }, Wave)
   open[self] = true
   return self
 end
@@ -421,35 +416,83 @@ function Wave:view(surface)
     return ui.column({ id = "root", grow = 1, padding = 8 }, { fields.empty(("%s has no sound file. Choose one in the inspector."):format(one.node.name ~= "" and one.node.name or "The node")) })
   end
   if self.key ~= one.key .. one.sound then
-    self.key, self.zoomed, self.drag, self.part, self.shares = one.key .. one.sound, nil, nil, nil, nil
+    -- another sound shows whole
+    self.key, self.drag, self.part, self.shares = one.key .. one.sound, nil, nil, nil
+    ui.fit(self.panel, "wave")
   end
   local wave = sound.wave(one.sound)
   self.wave = wave
   return ui.column({ id = "root", grow = 1 }, {
     self:head(one, wave),
     ui.separator(),
-    ui.space({ id = "wave", grow = 1, stretch = true }),
+    self:strip(one, wave),
     one.file and ui.separator() or false,
     one.file and self:variation(one) or false,
   })
 end
 
--- The seconds at a place of the panel, and back.
-function Wave:timeAt(x)
-  return (x - self.rect.x) / self.zoom + self.scroll
+-- The wave on ui's strip of time, with marks for the part that plays, where the sound is a node's.
+---@param one onlr.editor.Sound
+---@param wave onlr.editor.Wave?
+---@return ui.Element
+function Wave:strip(one, wave)
+  if not wave or wave.error or wave.seconds <= 0 then
+    return ui.space({ id = "wave", grow = 1, stretch = true })
+  end
+  local part, marks, times = self.part or partOf(one, wave), nil, {}
+  if one.file then
+    marks = {
+      { id = "from", at = part.from, label = "from", tooltip = "Where the sound starts" },
+      { id = "to", at = part.to, label = "to", before = true, tooltip = "Where the sound ends" },
+    }
+    if one.values.looping then
+      table.insert(marks, 2, { id = "loopFrom", at = part.loopFrom, label = "loop", color = "info", tooltip = "Where each round after the first starts" })
+    end
+  end
+  for _, playing in ipairs(state.heard[one.key] or {}) do
+    if playing.file == one.sound then
+      times[#times + 1] = playing.at
+    end
+  end
+  return ui.timeline(marks, {
+    id = "wave", grow = 1, length = wave.seconds, at = times,
+    onDraw = function(surface, room)
+      self:drawBars(surface, room, wave, self.part or partOf(one, wave))
+    end,
+    onSeek = function(time, dragging)
+      if not dragging then
+        self:playFrom(time)
+      end
+    end,
+    onChange = function(mark, time)
+      self:moveMark(mark, time)
+      sound.hearChange(one, { part = self:written() })
+    end,
+    onSubmit = function()
+      local now = self:written()
+      self.part = nil
+      sound.set(one, { part = now }, "Change Part")
+    end,
+    -- what plays goes on as before
+    onCancel = function()
+      self.part = nil
+      sound.hearChange(one, { part = one.values.part })
+    end,
+  })
 end
 
-function Wave:placeOf(time)
-  return self.rect.x + (time - self.scroll) * self.zoom
-end
-
--- Draws the wave's bars, those outside the part dimmed.
-function Wave:drawBars(surface, wave, part)
-  local r, data, rate = self.rect, wave.bars, wave.rate
-  local top, height = r.y + RULER, r.height - RULER
-  local middle, half = top + height / 2, (height - 2 * FLAG) / 2
-  for x = 0, r.width - 1, BAR + 1 do
-    local a, b = self:timeAt(r.x + x), self:timeAt(r.x + x + BAR + 1)
+-- Draws the wave's bars in the strip's room, those outside the part dimmed.
+---@param surface ecs.Surface
+---@param room ui.Room
+---@param wave onlr.editor.Wave
+---@param part { from: number, to: number, loopFrom: number }
+function Wave:drawBars(surface, room, wave, part)
+  local data, rate = wave.bars, wave.rate
+  local middle, half = room.y + room.height / 2, room.height / 2 - 4
+  local each = (BAR + 1) / room.zoom
+  for x = 0, room.width - 1, BAR + 1 do
+    local a = room.left + x / room.zoom
+    local b = a + each
     if b > 0 and a < wave.seconds then
       local loudest = 0
       for i = math.max(0, math.floor(a * rate)), math.min(#data - 1, math.max(math.floor(a * rate), math.ceil(b * rate) - 1)) do
@@ -457,49 +500,17 @@ function Wave:drawBars(surface, wave, part)
         loudest = value > loudest and value or loudest
       end
       local high = math.max(0.5, loudest / 255 * half)
-      gpu.fill(surface, r.x + x, middle - high, BAR, high * 2, (a >= part.from and a < part.to) and "accent" or "textDim")
+      gpu.fill(surface, room.x + x, middle - high, BAR, high * 2, (a >= part.from and a < part.to) and "accent" or "textDim")
     end
   end
 end
 
--- Draws a mark over the wave's whole height, with a flag at the top for the part's ends, and at the bottom for the loop.
-function Wave:drawMark(surface, mark, time)
-  local r, x = self.rect, math.floor(self:placeOf(time))
-  local color = mark == "loopFrom" and "info" or "text"
-  if x < r.x - FLAG or x > r.x + r.width + FLAG then
-    return
-  end
-  gpu.fill(surface, x, r.y + RULER, 1, r.height - RULER, color)
-  if mark == "loopFrom" then
-    local font, _, note = draw.font("ui"), fields.textSizes()
-    local width, height = font:measure("loop", note, self.scale)
-    gpu.fill(surface, x, r.y + r.height - height, width + 8, height, color)
-    gpu.text(surface, font, "loop", x + 4, r.y + r.height - height, note, "background")
-  else
-    gpu.fill(surface, mark == "from" and x or x - FLAG + 1, r.y + RULER, FLAG, FLAG, color)
-  end
-end
-
-function Wave:drawRuler(surface, wave)
-  local r, font, _, note = self.rect, draw.font("ui"), fields.textSizes()
-  local step = RULER_STEPS[#RULER_STEPS]
-  for _, one in ipairs(RULER_STEPS) do
-    if one * self.zoom >= 60 then
-      step = one
-      break
-    end
-  end
-  gpu.fill(surface, r.x, r.y, r.width, RULER, "card")
-  for i = math.max(0, math.floor(self.scroll / step)), math.ceil(math.min(wave.seconds, self:timeAt(r.x + r.width)) / step) do
-    local x = math.floor(self:placeOf(i * step))
-    if i * step <= wave.seconds then
-      gpu.fill(surface, x, r.y + RULER - 5, 1, 5, "textDim")
-      local text = ("%.4g"):format(i * step)
-      if x + 3 + font:measure(text, note, self.scale) < r.x + r.width then
-        gpu.text(surface, font, text, x + 3, r.y + 1, note, "textDim")
-      end
-    end
-  end
+-- Plays the sound from a time of the file, which never leaves the part.
+---@param time number
+function Wave:playFrom(time)
+  local one, wave = assert(self.one), assert(self.wave)
+  local part = one.file and partOf(one, wave) or { from = 0, to = wave.seconds }
+  sound.play(one, math.max(part.from, math.min(time, part.to - 0.001)))
 end
 
 -- The bar of the files' chances, each with its name while there is room.
@@ -533,53 +544,10 @@ function Wave:drawShares(surface, one)
 end
 
 function Wave:afterShow()
-  local surface, r, one, wave = self.surface, ui.rect(self.panel, "wave"), self.one, self.wave
-  self.surface, self.rect = nil, r
-  if not (one and r) or r.width < 1 or r.height < 1 then
-    return
-  end
-  if one.file then
+  local surface, one = self.surface, self.one
+  self.surface = nil
+  if one and one.file then
     self:drawShares(surface, one)
-  end
-  if not wave or wave.error or wave.seconds <= 0 then
-    return
-  end
-  local fit = (r.width - 2 * SIDE) / wave.seconds
-  if not self.zoomed or self.zoom < fit then
-    self.zoom, self.scroll, self.zoomed = fit, -SIDE / fit, nil
-  end
-  local part = self.part or partOf(one, wave)
-  gpu.clip(surface, r.x, r.y, r.width, r.height, function()
-    self:drawRuler(surface, wave)
-    self:drawBars(surface, wave, part)
-    if one.file then
-      if one.values.looping then
-        self:drawMark(surface, "loopFrom", part.loopFrom)
-      end
-      self:drawMark(surface, "from", part.from)
-      self:drawMark(surface, "to", part.to)
-    end
-    for _, playing in ipairs(state.heard[one.key] or {}) do
-      if playing.file == one.sound then
-        gpu.fill(surface, self:placeOf(playing.at), r.y + RULER, 2, r.height - RULER, "warning")
-      end
-    end
-  end)
-end
-
--- The mark at a place, the loop's before the part's start in the lower half, as both may be at one time.
----@return onlr.editor.WaveMark?
-function Wave:markAt(x, y)
-  local one, wave, r = self.one, self.wave, self.rect
-  if not (one and one.file and wave and r) or y < r.y + RULER then
-    return nil
-  end
-  local part, low = partOf(one, wave), y > r.y + RULER + (r.height - RULER) / 2
-  local marks = low and { "loopFrom", "from", "to" } or { "from", "to", "loopFrom" }
-  for _, mark in ipairs(marks) do
-    if math.abs(self:placeOf(part[mark]) - x) <= NEAR and (mark ~= "loopFrom" or one.values.looping) then
-      return mark
-    end
   end
 end
 
@@ -662,85 +630,46 @@ function Wave:shareMenu(x)
   })
 end
 
--- Ends a drag: a mark's and a border's values are written, as one change each; Escape writes nothing, and what plays goes on as before.
+-- Ends a border's drag, whose chances are written as one change; Escape writes nothing.
 function Wave:endDrag(keep)
-  local drag, one = self.drag, self.one
-  self.drag = nil
-  if drag.mark and self.part then
-    if keep then
-      sound.set(one, { part = self:written() }, "Change Part")
-    else
-      sound.hearChange(one, { part = one.values.part })
-    end
-  elseif drag.border and self.shares and keep then
+  local one, shares = assert(self.one), self.shares
+  self.drag, self.shares = nil, nil
+  if shares and keep then
     local more = format.copy(one.values.variation.more)
     for i, item in ipairs(more) do
-      item.chance = self.shares[i + 1]
+      item.chance = shares[i + 1]
     end
     setMore(one, more, "Change chances")
   end
-  self.part, self.shares = nil, nil
 end
 
--- A press of the pointer, which starts a drag, plays from there, or opens a menu.
-function Wave:press(event, x, y)
-  local r = self.rect
-  local border = self:borderAt(x, y)
-  local onShares = self.sharesRect and y >= self.sharesRect.y and y < self.sharesRect.y + self.sharesRect.height and x >= self.sharesRect.x and x < self.sharesRect.x + self.sharesRect.width
-  if event.button == 3 and onShares then
+-- The bar of chances takes its presses itself, as it is the panel's own drawing; the strip's are ui's.
+function Wave:beforeEvent(event)
+  local x, y = (event.x or 0) / self.scale, (event.y or 0) / self.scale
+  local r = self.one and self.sharesRect
+  if event.type == "pointerMove" and self.drag then
+    self:moveBorder(self.drag.border, x)
+  elseif event.type == "pointerUp" and self.drag then
+    self:endDrag(true)
+  elseif not r then
+    return false
+  elseif event.type == "pointerDown" and event.button == 3 and x >= r.x and x < r.x + r.width and y >= r.y and y < r.y + r.height then
     self:shareMenu(x)
-    return true
-  elseif event.button == 1 and border then
-    self.drag = { border = border, x = x }
-    return true
-  end
-  if not (self.wave and not self.wave.error) or y < r.y or y >= r.y + r.height or x < r.x or x >= r.x + r.width then
-    return false
-  elseif event.button == 2 or event.button == 1 and event.alt then
-    self.drag = { pan = self.scroll, x = x }
-  elseif event.button == 1 then
-    local mark = self:markAt(x, y)
-    if mark then
-      self.drag = { mark = mark, x = x }
-    else
-      local part = self.one.file and partOf(self.one, self.wave) or { from = 0, to = self.wave.seconds }
-      sound.play(self.one, math.max(part.from, math.min(self:timeAt(x), part.to - 0.001)))
-    end
   else
-    return false
+    local border = (event.type == "pointerMove" or event.type == "pointerDown" and event.button == 1) and self:borderAt(x, y) or nil
+    if event.type == "pointerMove" and (border ~= nil) ~= (self.onBorder or false) then
+      self.onBorder, self.panel.cursor = border ~= nil, border and "resizeX" or "default"
+    end
+    if not border or event.type == "pointerMove" then
+      return false
+    end
+    self.drag = { border = border }
   end
+  self.panel:redraw()
   return true
 end
 
-function Wave:beforeEvent(event)
-  local x, y = (event.x or 0) / self.scale, (event.y or 0) / self.scale
-  if not (self.one and self.rect) then
-    return false
-  elseif event.type == "pointerDown" then
-    return self:press(event, x, y)
-  elseif event.type == "pointerMove" and self.drag then
-    local drag = self.drag
-    if drag.mark then
-      self:moveMark(drag.mark, self:timeAt(x))
-      sound.hearChange(self.one, { part = self:written() })
-    elseif drag.border then
-      self:moveBorder(drag.border, x)
-    else
-      self.zoomed, self.scroll = true, drag.pan - (x - drag.x) / self.zoom
-    end
-    self.panel:redraw()
-    return true
-  elseif event.type == "pointerMove" then
-    self.panel.cursor = (self:markAt(x, y) or self:borderAt(x, y)) and "resizeX" or "default"
-  elseif event.type == "pointerUp" and self.drag then
-    self:endDrag(true)
-    self.panel:redraw()
-    return true
-  end
-  return false
-end
-
--- Escape leaves the dragged mark or border as it was.
+-- Escape leaves the dragged border as it was.
 function Wave:cancel()
   if self.drag then
     self:endDrag(false)
@@ -748,23 +677,17 @@ function Wave:cancel()
   end
 end
 
--- The wheel scrolls along the wave, and with Ctrl it zooms around the pointer; F shows the whole file.
+-- A press on the wave plays from there, and F shows the whole file.
 function Wave:event(event)
-  if event.type == "wheel" and self.rect and self.wave and not self.wave.error then
-    local x, r = (event.x or 0) / self.scale, self.rect
-    local down = (event.scrollY or 0) ~= 0 and event.scrollY or -(event.scrollX or 0)
-    if event.ctrl then
-      local time = self:timeAt(x)
-      self.zoom = math.min(self.zoom * 1.25 ^ down, 20000)
-      self.scroll = time - (x - r.x) / self.zoom
-    else
-      self.scroll = self.scroll - down * fields.wheelStep() / self.zoom
+  local room = ui.room(self.panel, "wave")
+  if event.type == "pointerDown" and event.button == 1 and room then
+    local x, y = event.x / self.scale, event.y / self.scale
+    if x < room.x or x >= room.x + room.width or y < room.y or y >= room.y + room.height then
+      return false
     end
-    local shown = r.width / self.zoom
-    self.scroll = math.max(-SIDE / self.zoom, math.min(self.scroll, self.wave.seconds + SIDE / self.zoom - shown))
-    self.zoomed = true
+    self:playFrom(room.left + (x - room.x) / room.zoom)
   elseif event.type == "keyDown" and event.key == "F" and not (event.ctrl or event.alt or event.shift) then
-    self.zoomed = nil
+    ui.fit(self.panel, "wave")
   elseif event.type == "drop" and self.one and self.one.file then
     local paths = droppedSounds(event.dataType, event.value)
     if not paths[1] then
@@ -782,13 +705,17 @@ function Wave:destroy()
   open[self] = nil
 end
 
--- what a test reads of the panel: where the marks and the borders of the chances are, in layout units
+-- what a test reads of the panel: where the marks' lines and flags and the borders of the chances are, in layout units
 function Wave:testState()
-  local out = { zoom = self.zoom, rects = fields.rects(self.panel, { "wave", "shares", "play", "loop", "add", "whole", "order" }), borders = self.borders, read = self.wave ~= nil }
-  if self.rect and self.one and self.wave and not self.wave.error then
+  local room = ui.room(self.panel, "wave")
+  local out = { room = room, zoom = room and room.zoom, borders = self.borders, read = self.wave ~= nil,
+    rects = fields.rects(self.panel, { "wave", "wave:from", "wave:to", "wave:loopFrom", "shares", "play", "loop", "add", "whole", "order" }) }
+  if room and self.one and self.wave and not self.wave.error then
     local part = partOf(self.one, self.wave)
-    out.seconds = self.wave.seconds
-    out.marks = { from = self:placeOf(part.from), to = self:placeOf(part.to), loopFrom = self:placeOf(part.loopFrom) }
+    out.seconds, out.marks = self.wave.seconds, {}
+    for name, time in pairs(part) do
+      out.marks[name] = room.x + (time - room.left) * room.zoom
+    end
   end
   out.shares = self.one and self.one.file and sharesOf(self.one) or nil
   out.heard = self.one and state.heard[self.one.key] or nil

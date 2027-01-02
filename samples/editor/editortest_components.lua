@@ -297,6 +297,42 @@ local function componentsTest(test)
     save()
     check(read("nodes/start.lua") == start, "the picture is undone")
 
+    -- a component of a package, beside which one of another package's goes that the project lacks, is dimmed in Add component and says why, without an
+    -- error in the console; one that takes either of two needs only the one that is there (DESIGN 6.6, 13.4)
+    help.makeFolder(test, "packages/needy/components")
+    help.write("packages/needy/manifest.lua", 'return { name = "needy", version = "0.1.0" }\n')
+    help.write("packages/needy/components/lost.lua", 'local Lost = {}\nLost.needs = { "bump.body" }\nreturn Lost\n')
+    help.write("packages/needy/components/either.lua", 'local Either = {}\nEither.needs = { { "bump.body", "onlr.sprite" } }\nreturn Either\n')
+    -- the entries of needy's submenu of Add component, by their labels, each with its place
+    local function needy()
+      local entries = {}
+      test.click(inspected("aaaaaa:addComponent"))
+      test.choose("Packages")
+      for _, entry in ipairs(test.menu() or {}) do
+        entries[entry.label] = entry
+      end
+      if entries.needy then
+        test.choose("needy")
+        entries = {}
+        for _, entry in ipairs(test.menu() or {}) do
+          entries[entry.label] = entry
+        end
+      end
+      test.key("Escape")
+      test.key("Escape")
+      test.key("Escape")
+      return entries
+    end
+    check(waitUntil(function()
+      local lost, either = test.call("onlr.typeInfo", "needy.lost"), test.call("onlr.typeInfo", "needy.either")
+      return lost ~= nil and lost.lacks ~= nil and either ~= nil
+    end, 10), "the preview answers the new package's types")
+    check(needy().lost.enabled == false, "the component whose needed package the project lacks is dimmed")
+    check(needy().either.enabled ~= false, "the one that may have onlr.sprite instead is not")
+    test.match(help.said(test, "bump.body"), {}, "the console says nothing of it")
+    local refused = help.act(test, "addComponent", "nodes/start.lua", "aaaaaa", "needy.lost")
+    check(not refused.ok and refused.error:find("of the package bump, which the project lacks", 1, true) ~= nil, "an agent is told why: " .. tostring(refused.error))
+
     -- a type of a package that the project lacks is under Packages, marked so; choosing it copies the package in and says so,
     -- then adds the component and what it needs, once the preview has read the package (DESIGN 11.2, 13.4)
     local manifest = read("manifest.lua")
@@ -319,6 +355,10 @@ local function componentsTest(test)
       return read("nodes/start.lua"):find("bump = {%s*body = {}") ~= nil and help.exists("packages/bump/components/body.lua")
     end, 10), "bump.body copies bump in and is added:\n" .. read("nodes/start.lua"))
     check(help.said(test, "Added ONLR's bump package to the project, in packages/bump, for bump.body.")[1], "the console says that bump came with bump.body")
+    check(waitUntil(function()
+      return test.call("onlr.typeInfo", "needy.lost").lacks == nil
+    end, 10), "with bump there, needy's component can be added")
+    help.remove(test, "packages/needy")
 
     -- bump.body needs a bump.world on some node, which the game does not add: its card says so, and Add puts one on the file's
     -- first node (DESIGN 6.6, 13.4)

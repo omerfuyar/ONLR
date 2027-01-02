@@ -131,10 +131,10 @@ return {
     test.wait(0.1)
     test.match(node("m1x000").mixer.master, 0.5, "Escape leaves the fader")
 
-    -- the marks at the wave's ends and the loop's choose the part that plays
+    -- the marks' flags under the ruler, at the part's ends and where its loop goes back to, choose the part that plays
     local function mark(name)
-      local r, view = test.rect(ids["onlr.wave"]), panel("wave")
-      return r.x + view.marks[name], r.y + view.rects.wave.y + view.rects.wave.height * (name == "loopFrom" and 0.8 or 0.3)
+      local r, flag = test.rect(ids["onlr.wave"]), panel("wave").rects["wave:" .. name]
+      return r.x + flag.x + flag.width / 2, r.y + flag.y + flag.height / 2
     end
     local zoom = panel("wave").zoom
     local mx, my = mark("from")
@@ -147,8 +147,25 @@ return {
     near(part.from, 0.25, 0.003, "the start")
     near(part.to, 0.75, 0.003, "the end")
     near(part.loopFrom, 0.5, 0.003, "the loop")
+    -- Escape leaves a mark as it was
+    mx, my = mark("from")
+    test.press(mx, my)
+    test.move(mx + 20, my)
+    test.move(mx + 0.1 * zoom, my)
+    test.key("Escape")
+    test.release(mx + 0.1 * zoom, my)
+    test.wait(0.1)
+    near(node("s0ng00").source.part.from, 0.25, 0.003, "the start after Escape")
+    -- the wheel moves along the wave, with Ctrl it zooms, and F shows the whole file
+    local r, whole = test.rect(ids["onlr.wave"]), panel("wave").room
+    my = r.y + whole.y + whole.height * 0.3
+    test.wheel(r.x + whole.x + whole.width / 2, my, 4, "Ctrl")
+    local zoomed = panel("wave").room
+    test.wheel(r.x + whole.x + whole.width / 2, my, -1)
+    check(zoomed.zoom > 1.9 * whole.zoom and panel("wave").room.left > zoomed.left, "the wheel zooms with Ctrl, and moves along without it")
+    test.key("f")
+    test.match(panel("wave").room, whole, "F shows the whole file")
     -- a click in the wave plays from there, and never leaves the part
-    local r = test.rect(ids["onlr.wave"])
     test.click(r.x + panel("wave").marks.from + 0.1 * zoom, my)
     local lowest, highest = 1, 0
     local looked = 0

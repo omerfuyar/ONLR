@@ -863,7 +863,8 @@ end
 function fromPreview.answer(message)
   assert(preview).owed[message.name] = nil
   project.setTypeInfo(message.name, message)
-  if message.error then
+  -- a package's component whose needed package the project lacks is no error of the project's: Add component shows why it cannot be added (DESIGN 13.4)
+  if message.error and not (message.lacks and project.typeFile(message.name):find("^packages/")) then
     sayError("preview", tostring(message.error), { graph = message.graph, block = message.block })
   end
 end
