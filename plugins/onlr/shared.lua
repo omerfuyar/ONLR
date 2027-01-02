@@ -379,12 +379,17 @@ function shared.componentMenu(names, choose, conflicts, missing)
       menu = submenu("My components", parts)
     end
     local source = shared.typeSource(name)
-    local clashes = conflicts and conflicts[name]
+    local clashes, info = conflicts and conflicts[name], project.typeInfo(name)
     local tip = name .. (source and (", " .. source.file) or "")
     if clashes and #clashes > 0 then
       tip = tip .. " — Conflicts with " .. table.concat(clashes, ", ")
     end
-    menu.entries[#menu.entries + 1] = { label = last, keys = source and source.word, tooltip = tip, onClick = function()
+    -- a component beside which another package's goes cannot be used while the project lacks that package, as the owner chose on 2027-01-02
+    local lacks = info and info.lacks
+    if lacks then
+      tip = ("Needs the package %s."):format(table.concat(lacks, " or "))
+    end
+    menu.entries[#menu.entries + 1] = { label = last, keys = source and source.word, tooltip = tip, enabled = not lacks, onClick = function()
       choose(name)
     end }
   end

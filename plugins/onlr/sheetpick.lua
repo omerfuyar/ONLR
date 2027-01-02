@@ -1,6 +1,6 @@
 -- The Sheet panel over a sprite that plays no animations (DESIGN 13.14): a click takes a picture of the sheet as the sprite's part, its quad,
 -- a drag beside the pictures a box, the part's edges drag, and a picture that is dragged onto the node view or the hierarchy becomes a node.
--- animationpanels.lua holds the panel, how it moves and zooms the image, and the sprite's image; cut.lua finds the pictures.
+-- animationpanels.lua holds the panel, and the sprite's image on ui's canvas; cut.lua finds the pictures.
 
 local ui = require("ui")
 local gpu = require("gpu")
@@ -196,16 +196,15 @@ end
 
 ---Draws what the mode shows over the image: the grid, the part, and what a click or the drag takes.
 ---@param surface ecs.Surface
----@param left number where the image's top left is, in layout units
----@param top number
-function pick.draw(self, surface, left, top)
-  local z, image, grid = self.zoom, self.image, gridOf(self)
+function pick.draw(self, surface)
+  local z, image, grid = self.room.zoom, self.image, gridOf(self)
   local function place(rect)
-    return left + rect.x * z, top + rect.y * z, rect.width * z, rect.height * z
+    local x, y = self:toPanel(rect.x, rect.y)
+    return x, y, rect.width * z, rect.height * z
   end
   if grid and math.min(grid.width, grid.height) * z >= SMALL then
     local columns, rowCount = cut.cells(grid, image.width, image.height)
-    local r = self.rect
+    local r = self.room
     for row = 0, rowCount - 1 do
       for column = 0, columns - 1 do
         local x, y, w, h = place(cut.cell(grid, column, row))
@@ -227,14 +226,14 @@ end
 
 -- The edges of the part near a point of the image, which a drag moves.
 local function edgesAt(self, x, y)
-  return cut.edgesAt(partOf(self), x, y, EDGE / self.zoom)
+  return cut.edgesAt(partOf(self), x, y, EDGE / self.room.zoom)
 end
 
 local function cursorOf(edges)
   return not edges and "default" or edges.x and edges.y and "move" or edges.x and "resizeX" or "resizeY"
 end
 
----The panel's events over the image, but those that move and zoom it. Gives whether it took one.
+---The panel's events over the image, but those that move and zoom it, which are ui's. Gives whether it took one.
 ---@param event ecs.PanelEvent
 ---@param x number the pointer's place in the panel, in layout units
 ---@param y number
@@ -242,7 +241,7 @@ end
 function pick.event(self, event, x, y)
   local kind, image = event.type, self.image
   local px, py = self:toImage(x, y)
-  local inside = y >= self.rect.y and y < self.rect.y + self.rect.height
+  local inside = self:isInside(x, y)
   if kind == "pointerDown" and event.button == 1 and inside then
     local edges = not event.shift and edgesAt(self, px, py)
     local found, carried = pictureAt(self, px, py)
@@ -295,8 +294,8 @@ end
 ---What a test reads of the mode: the pictures or the cells that clicks take and the part, as places in the panel in layout units.
 function pick.testState(self)
   local function place(rect)
-    return { x = self.rect.x - self.scrollX + rect.x * self.zoom, y = self.rect.y - self.scrollY + rect.y * self.zoom,
-      width = rect.width * self.zoom, height = rect.height * self.zoom }
+    local x, y = self:toPanel(rect.x, rect.y)
+    return { x = x, y = y, width = rect.width * self.room.zoom, height = rect.height * self.room.zoom }
   end
   local pictures = {}
   for i, rect in ipairs(gridOf(self) and {} or picturesOf(self.image)) do

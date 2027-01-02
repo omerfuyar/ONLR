@@ -191,6 +191,19 @@ local function paintTest(test)
     test.wheel(palette.x + palette.width / 2, palette.y + palette.height / 2, 1, "Shift")
     test.wait(0.1)
     check(test.panel(paletteId).test.tiles[1].x == before, "and back")
+    -- the wheel alone zooms around the pointer, the middle button moves the tileset, and F shows all of its width again
+    local whole, second = test.panel(paletteId).test, test.panel(paletteId).test.tiles[2]
+    test.wheel(palette.x + second.x, palette.y + second.y, 1)
+    local now = test.panel(paletteId).test
+    check(now.zoom > whole.zoom and math.abs(now.tiles[2].x - second.x) <= 1 and math.abs(now.tiles[2].y - second.y) <= 1,
+      ("the wheel zooms the palette around the pointer: %g to %g"):format(whole.zoom, now.zoom))
+    test.press(palette.x + second.x, palette.y + second.y, 2)
+    test.move(palette.x + second.x + 20, palette.y + second.y + 10)
+    test.release(palette.x + second.x + 20, palette.y + second.y + 10, 2)
+    check(math.abs(test.panel(paletteId).test.tiles[2].x - second.x - 20) <= 1, "the middle button moves the palette")
+    check(chosenTiles() == "2", "and neither changes the chosen tiles: " .. chosenTiles())
+    test.key("f")
+    test.match(test.panel(paletteId).test.tiles, whole.tiles, "F shows the palette's whole width")
   end
   local viewId = shown("onlr.view")
   local view = test.rect(viewId)

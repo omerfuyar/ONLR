@@ -87,7 +87,8 @@ end
 local function checkCode(result, done)
   for _, name in ipairs(project.typeNames()) do
     local info = project.typeInfo(name)
-    if info and info.error then
+    -- a package's component that needs a package the project lacks is no error of the project's, which may not use it (DESIGN 13.4)
+    if info and info.error and not (info.lacks and project.typeFile(name):find("^packages/")) then
       result.errors[#result.errors + 1] = { file = project.typeFile(name), component = name, message = tostring(info.error) }
     end
   end
@@ -389,6 +390,10 @@ end
 local function addComponent(file, nodes, typeName)
   if not isType(typeName) then
     return nil, noType(typeName)
+  end
+  local info = project.typeInfo(typeName)
+  if info and info.lacks then
+    return nil, info.error .. ". Add it with onlr.addPackage."
   end
   return onNodes(services.addComponent)(file, nodes, typeName)
 end

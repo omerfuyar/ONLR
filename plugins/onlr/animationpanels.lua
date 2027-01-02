@@ -11,7 +11,6 @@ local shared = require("shared")
 local project = require("project")
 local fields = require("fields")
 local drawn = require("drawn")
-local picture = require("picture")
 local nodeview = require("nodeview")
 local animation = require("animationstate")
 local model = require("animationmodel")
@@ -20,16 +19,14 @@ local pick = require("sheetpick")
 local STYLES = ui.styles()
 local state = animation.state
 
--- Frames' rows over the pictures, the ruler's and the marks', and the room at the strip's ends, and around the sheet
-local RULER, MARKS, SIDE = 20, 20, 10
+-- the greatest zoom at which a sheet shows whole, and the least size of a frame on the screen whose lines show
+local FIT, SMALL = 8, 4
 -- how near a press finds a frame's right edge, and how far it moves before it drags the frame
 local EDGE, THRESHOLD = 5, 5
 -- the least time that a drag gives a frame, which is also its step
 local STEP = 0.01
 -- how often the picture looks whether its next frame came, in seconds
 local TICK = 0.02
--- the ruler's steps, of which it takes the first that leaves room for its numbers
-local RULER_STEPS = { 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 30, 60 }
 
 local focused ---@type onlr.editor.SheetPanel|onlr.editor.FramesPanel?
 nodeview.useDiagram(function()
@@ -100,10 +97,7 @@ end
 
 ---@class onlr.editor.SheetPanel
 ---@field panel ecs.Panel
----@field zoom number layout units for each pixel of the image
----@field zoomed boolean? the user chose the zoom
----@field scrollX number
----@field scrollY number
+---@field room any the ui.Room of the canvas, as it was drawn, or nil
 ---@field drag table?
 ---@field over { column: integer, row: integer }|onlr.editor.Cut|nil the frame under the pointer, or the picture
 ---@field image any the image that it shows, with its texture, and its path
@@ -116,16 +110,13 @@ local Sheet = {}
 Sheet.__index = Sheet
 
 function Sheet.create(panel, saved)
-  local self = setmetatable({ panel = panel, zoom = 1, scrollX = 0, scrollY = 0, scale = 1 }, Sheet)
+  local self = setmetatable({ panel = panel, scale = 1 }, Sheet)
   self.options = pick.restore(type(saved) == "table" and saved.pick)
-  if type(saved) == "table" and type(saved.zoom) == "number" then
-    self.zoom, self.zoomed = saved.zoom, true
-  end
   return self
 end
 
 function Sheet:view(surface)
-  self.surface, self.scale, self.cells, self.image, self.sprite = surface, surface.scale, nil, nil, nil
+  self.scale, self.cells, self.image, self.sprite, self.room = surface.scale, nil, nil, nil, nil
   local sheet, node = animation.sheet()
   local image, path = animation.image(node)
   local sprite = node and node.components["onlr.sprite"]
@@ -141,19 +132,21 @@ function Sheet:view(surface)
   end
   if path ~= self.path or self.picks ~= (sheet == nil) then
     -- what was under the pointer is not there any more, and another image shows whole again
-    self.zoomed = (self.path == nil or self.path == path) and self.zoomed or nil
+    if self.path and self.path ~= path then
+      ui.fit(self.panel, "sheet")
+    end
     self.path, self.picks, self.over, self.edges, self.drag = path, sheet == nil, nil, nil, nil
     self.panel.cursor = "default"
   end
   if not sheet then
     self.image, self.sprite = image, sprite
-    return ui.column({ id = "root", grow = 1 }, { ui.space({ id = "sheet", grow = 1, stretch = true }), ui.separator(), pick.row(self) })
+    return ui.column({ id = "root", grow = 1 }, { self:canvas(image), ui.separator(), pick.row(self) })
   end
   local columns, rows = model.cells(sheet.grid, image.width, image.height)
   self.image, self.grid, self.cells = image, sheet.grid, { columns = columns, rows = rows }
   local item = animation.item(sheet)
   return ui.column({ id = "root", grow = 1 }, {
-    ui.space({ id = "sheet", grow = 1, stretch = true }),
+    self:canvas(image),
     ui.separator(),
     ui.row({ padding = 4, gap = 8 }, {
       ui.text(columns * rows == 0 and "The grid's frames are larger than the image. Change Grid in the inspector."
@@ -163,10 +156,38 @@ function Sheet:view(surface)
   })
 end
 
--- A point of the panel as one of the image's.
+-- The image on ui's canvas, which the wheel zooms and the middle button moves, with what the mode shows over it.
+---@param image any
+---@return ui.Element
+function Sheet:canvas(image)
+  return ui.canvas(nil, { id = "sheet", contentWidth = image.width, contentHeight = image.height, fitZoom = FIT, onDraw = function(surface, room)
+    self.room = room
+    local left, top = self:toPanel(0, 0)
+    gpu.fill(surface, left, top, image.width * room.zoom, image.height * room.zoom, "field")
+    gpu.image(surface, image.texture, left, top, image.width * room.zoom, image.height * room.zoom)
+    if self.cells then
+      self:drawFrames(surface)
+    else
+      pick.draw(self, surface)
+    end
+  end })
+end
+
+-- A point of the image as one of the panel's, in layout units, and back.
+function Sheet:toPanel(x, y)
+  local room = self.room
+  return room.x + (x - room.left) * room.zoom, room.y + (y - room.top) * room.zoom
+end
+
 function Sheet:toImage(x, y)
-  local r = self.rect or { x = 0, y = 0 }
-  return (x - r.x + self.scrollX) / self.zoom, (y - r.y + self.scrollY) / self.zoom
+  local room = self.room
+  return (x - room.x) / room.zoom + room.left, (y - room.y) / room.zoom + room.top
+end
+
+-- Whether a point of the panel is on the canvas.
+function Sheet:isInside(x, y)
+  local room = self.room
+  return x >= room.x and x < room.x + room.width and y >= room.y and y < room.y + room.height
 end
 
 function Sheet:cellAt(x, y)
@@ -185,63 +206,47 @@ local function dragged(drag)
   return list
 end
 
-function Sheet:afterShow()
-  local surface, r = self.surface, ui.rect(self.panel, "sheet")
-  self.surface, self.rect = nil, r
-  if not (self.image and r) or r.width < 1 or r.height < 1 then
-    return
-  end
-  local image, grid, cells = self.image, self.grid, self.cells
-  if not self.zoomed then
-    -- until the user zooms, the whole sheet shows, as large as whole steps let it fit
-    local fit = math.min((r.width - 2 * SIDE) / image.width, (r.height - 2 * SIDE) / image.height)
-    self.zoom, self.scrollX, self.scrollY = math.max(0.02, math.min(8, fit >= 1 and math.floor(fit) or fit)), -SIDE, -SIDE
-  end
-  local z, left, top = self.zoom, r.x - self.scrollX, r.y - self.scrollY
+-- Draws the sheet's frames: their lines, the chosen animation's, and those that a click or the drag takes.
+---@param surface ecs.Surface
+function Sheet:drawFrames(surface)
+  local grid, cells, room = self.grid, self.cells, self.room
   local font, _, note = draw.font("ui"), fields.textSizes()
   local function rect(column, row)
     local x, y, w, h = model.cell(grid, column, row)
-    return left + x * z, top + y * z, w * z, h * z
+    x, y = self:toPanel(x, y)
+    return x, y, w * room.zoom, h * room.zoom
   end
-  gpu.clip(surface, r.x, r.y, r.width, r.height, function()
-    gpu.fill(surface, left, top, image.width * z, image.height * z, "field")
-    gpu.image(surface, image.texture, left, top, image.width * z, image.height * z)
-    if not cells then
-      pick.draw(self, surface, left, top)
-      return
-    end
-    for row = 1, cells.rows do
-      for column = 1, cells.columns do
-        local x, y, w, h = rect(column, row)
-        if w >= 4 and h >= 4 and x < r.x + r.width and x + w > r.x and y < r.y + r.height and y + h > r.y then
-          gpu.outline(surface, x, y, w, h, 1, "#80808066")
-        end
+  for row = 1, cells.rows do
+    for column = 1, cells.columns do
+      local x, y, w, h = rect(column, row)
+      if w >= SMALL and h >= SMALL and x < room.x + room.width and x + w > room.x and y < room.y + room.height and y + h > room.y then
+        gpu.outline(surface, x, y, w, h, 1, "#80808066")
       end
     end
-    -- the chosen animation's frames, each with its places in it, and its chosen frames brighter
-    local _, frames = animation.item((animation.sheet()))
-    local places, chosen = {}, {}
-    for i, frame in ipairs(frames) do
-      local key = frame.column .. "," .. frame.row
-      places[key] = places[key] or { frame = frame }
-      places[key][#places[key] + 1] = i
-      chosen[key] = chosen[key] or state.chosen[i]
+  end
+  -- the chosen animation's frames, each with its places in it, and its chosen frames brighter
+  local _, frames = animation.item((animation.sheet()))
+  local places, chosen = {}, {}
+  for i, frame in ipairs(frames) do
+    local key = frame.column .. "," .. frame.row
+    places[key] = places[key] or { frame = frame }
+    places[key][#places[key] + 1] = i
+    chosen[key] = chosen[key] or state.chosen[i]
+  end
+  for key, place in pairs(places) do
+    local x, y, w, h = rect(place.frame.column, place.frame.row)
+    gpu.outline(surface, x, y, w, h, chosen[key] and 3 or 1, "accent")
+    local text = table.concat(place, " ", 1, math.min(3, #place)) .. (#place > 3 and " …" or "")
+    local width, height = font:measure(text, note, self.scale)
+    if width + 6 <= w and height <= h then
+      gpu.fill(surface, x, y, width + 6, height, "background")
+      gpu.text(surface, font, text, x + 3, y, note, "text")
     end
-    for key, place in pairs(places) do
-      local x, y, w, h = rect(place.frame.column, place.frame.row)
-      gpu.outline(surface, x, y, w, h, chosen[key] and 3 or 1, "accent")
-      local text = table.concat(place, " ", 1, math.min(3, #place)) .. (#place > 3 and " …" or "")
-      local width, height = font:measure(text, note, self.scale)
-      if width + 6 <= w and height <= h then
-        gpu.fill(surface, x, y, width + 6, height, "background")
-        gpu.text(surface, font, text, x + 3, y, note, "text")
-      end
-    end
-    for _, cell in ipairs(self.drag and self.drag.to and dragged(self.drag) or { self.over }) do
-      local x, y, w, h = rect(cell.column, cell.row)
-      gpu.fill(surface, x, y, w, h, "drop")
-    end
-  end)
+  end
+  for _, cell in ipairs(self.drag and dragged(self.drag) or { self.over }) do
+    local x, y, w, h = rect(cell.column, cell.row)
+    gpu.fill(surface, x, y, w, h, "drop")
+  end
 end
 
 function Sheet:event(event)
@@ -249,32 +254,26 @@ function Sheet:event(event)
   local kind, x, y = event.type, (event.x or 0) / self.scale, (event.y or 0) / self.scale
   if kind == "keyDown" then
     if event.key == "F" and not event.ctrl and not event.alt and not event.shift then
-      self.zoomed = nil
-      self.panel:redraw()
+      ui.fit(self.panel, "sheet")
       return true
     end
     return not self.sprite and keyDown(event)
-  elseif not self.image or not self.rect then
+  elseif not self.image or not self.room then
     return
-  elseif kind == "pointerDown" and picture.isPan(event) then
-    self.drag = picture.pan(self, x, y)
-  elseif self.sprite and kind ~= "wheel" and not (self.drag and self.drag.kind == "pan") then
+  elseif self.sprite then
     return pick.event(self, event, x, y)
-  elseif kind == "pointerDown" and event.button == 1 then
+  elseif kind == "pointerDown" and event.button == 1 and self:isInside(x, y) then
     local column, row = self:cellAt(x, y)
     if not column then
       return
     end
     self.drag = { from = { column, row }, to = { column, row } }
-  elseif kind == "pointerMove" and self.drag and self.drag.kind == "pan" then
-    self.zoomed = true
-    picture.moved(self, self.drag, x, y)
   elseif kind == "pointerMove" then
     local column, row = self:cellAt(x, y)
     if self.drag and column then
       self.drag.to = { column, row }
     end
-    local over = column and y < self.rect.y + self.rect.height and { column = column, row = row } or nil
+    local over = column and self:isInside(x, y) and { column = column, row = row } or nil
     if not self.drag and (over and over.column) == (self.over and self.over.column) and (over and over.row) == (self.over and self.over.row) then
       return
     end
@@ -284,12 +283,7 @@ function Sheet:event(event)
   elseif kind == "pointerUp" and self.drag then
     local drag = assert(self.drag)
     self.drag = nil
-    if drag.to then
-      animation.addFrames(dragged(drag))
-    end
-  elseif kind == "wheel" then
-    picture.wheel(self, event, x - self.rect.x, y - self.rect.y, 0.125)
-    self.zoomed = true
+    animation.addFrames(dragged(drag))
   else
     return
   end
@@ -297,23 +291,24 @@ function Sheet:event(event)
 end
 
 function Sheet:saveState()
-  return { zoom = self.zoomed and self.zoom or nil, pick = self.options }
+  return { pick = self.options }
 end
 
 -- what a test reads of the panel: the middles of the sheet's frames, by their column and row, such as "2,1", in layout units; or what
 -- sheetpick.lua shows
 function Sheet:testState()
-  if self.sprite and self.rect then
+  if self.sprite and self.room then
     return pick.testState(self)
   end
   local cells = {}
-  for row = 1, math.min(16, self.cells and self.cells.rows or 0) do
+  for row = 1, math.min(16, self.cells and self.room and self.cells.rows or 0) do
     for column = 1, math.min(16, self.cells.columns) do
       local x, y, w, h = model.cell(self.grid, column, row)
-      cells[column .. "," .. row] = { x = self.rect.x - self.scrollX + (x + w / 2) * self.zoom, y = self.rect.y - self.scrollY + (y + h / 2) * self.zoom }
+      x, y = self:toPanel(x + w / 2, y + h / 2)
+      cells[column .. "," .. row] = { x = x, y = y }
     end
   end
-  return { zoom = self.zoom, cells = cells, add = ui.rect(self.panel, "add") }
+  return { zoom = self.room and self.room.zoom, cells = cells, add = ui.rect(self.panel, "add") }
 end
 
 function Sheet:destroy()
@@ -328,7 +323,7 @@ ecs.panel.registerType(ui.panelType({
   surface = "gpu",
   redrawOn = { "onlr.frames", "onlr.changed", "onlr.types", "onlr.disk", "onlr.renamed", "onlr.opened", "onlr.closed" },
   stateVersion = 1,
-  create = Sheet.create, view = Sheet.view, afterShow = Sheet.afterShow, event = Sheet.event,
+  create = Sheet.create, view = Sheet.view, event = Sheet.event,
   saveState = Sheet.saveState, testState = Sheet.testState, destroy = Sheet.destroy,
 }))
 
@@ -336,10 +331,9 @@ ecs.panel.registerType(ui.panelType({
 
 ---@class onlr.editor.FramesPanel
 ---@field panel ecs.Panel
----@field zoom number layout units for each second
----@field zoomed boolean? the user chose the zoom
----@field scroll number how far the strip is scrolled, in layout units
----@field drag table? an edge that is dragged, frames that move, or the ruler's
+---@field drag table? an edge that is dragged, or frames that move
+---@field moving { from: integer, to: integer }? the frame whose mark is dragged, and the one that it is over
+---@field room any the ui.Room of the strip, as it was drawn, or nil
 ---@field places { x: number, width: number }[] the strip's frames as they were drawn
 local Frames = {}
 Frames.__index = Frames
@@ -362,7 +356,7 @@ end
 
 function Frames.create(panel)
   animation.follow()
-  return setmetatable({ panel = panel, zoom = 400, scroll = 0, scale = 1, places = {} }, Frames)
+  return setmetatable({ panel = panel, scale = 1, places = {} }, Frames)
 end
 
 -- A time in seconds as the panel writes it: "0.6 s".
@@ -491,7 +485,7 @@ function Frames:head(item, frames)
 end
 
 function Frames:view(surface)
-  self.surface, self.scale, self.frames = surface, surface.scale, nil
+  self.surface, self.scale, self.frames, self.room, self.places = surface, surface.scale, nil, nil, {}
   local sheet, node = animation.sheet()
   self.panel.title = sheet and node and ("Frames: " .. node.name) or "Frames"
   if not sheet then
@@ -509,7 +503,7 @@ function Frames:view(surface)
     body = ui.column({ grow = 1 }, {
       self:head(item, frames),
       ui.separator(),
-      frames[1] and ui.space({ id = "strip", grow = 1, stretch = true }) or ui.column({ grow = 1, padding = 8 }, { fields.empty("Click frames on the sheet to add them.") }),
+      frames[1] and self:strip(sheet, math.max(1, surface.height / surface.scale - 100)) or ui.column({ grow = 1, padding = 8 }, { fields.empty("Click frames on the sheet to add them.") }),
     })
   end
   local width = surface.width / surface.scale
@@ -532,74 +526,118 @@ function Frames:timeOf(i)
   return self.frames[i].duration
 end
 
--- Where each frame stands, from the strip's zoom: until the user zooms, the whole animation fits, and a drag of an edge keeps the zoom.
-function Frames:place(r)
-  local frames, total, shortest = self.frames, 0, math.huge
-  for i in ipairs(frames) do
-    local time = self:timeOf(i)
-    total, shortest = total + time, math.min(shortest, time)
+-- When each frame starts, in seconds, and when the last one ends.
+---@return number[] starts one more than the frames
+function Frames:starts()
+  local starts = { 0 }
+  for i in ipairs(self.frames) do
+    starts[i + 1] = starts[i] + self:timeOf(i)
   end
-  if not self.zoomed and not self.drag then
+  return starts
+end
+
+-- The frame that shows at a time of the animation.
+---@param starts number[]
+---@param time number
+---@return integer
+local function frameAt(starts, time)
+  local index = 1
+  for i = 2, #starts - 1 do
+    index = time >= starts[i] and i or index
+  end
+  return index
+end
+
+-- The frame whose start is the nearest to a time, where a dragged mark goes.
+---@param starts number[]
+---@param time number
+---@return integer
+local function nearestStart(starts, time)
+  local index = 1
+  for i = 2, #starts - 1 do
+    index = math.abs(starts[i] - time) < math.abs(starts[index] - time) and i or index
+  end
+  return index
+end
+
+-- The frames on ui's strip of time, with a mark's flag where its frame starts.
+---@param sheet onlr.editor.Sheet
+---@param height number about how high the panel is
+---@return ui.Element
+function Frames:strip(sheet, height)
+  local frames, starts, moving = self.frames, self:starts(), self.moving
+  local marks, shortest = {}, math.huge
+  for i, frame in ipairs(frames) do
+    shortest = math.min(shortest, self:timeOf(i))
+    if frame.mark ~= "" then
+      marks[#marks + 1] = { id = i, at = starts[moving and moving.from == i and moving.to or i], label = frame.mark, color = "info",
+        tooltip = "The node is told it when this frame shows" }
+    end
+  end
+  return ui.timeline(marks, {
+    id = "strip", grow = 1, length = starts[#starts], at = starts[math.min(state.shown, #frames)],
     -- a frame grows no wider than its picture needs
-    local widest = math.max(48, (r.height - RULER - MARKS) * self.grid.frameWidth / math.max(1, self.grid.frameHeight) * 1.2)
-    self.zoom, self.scroll = math.min((r.width - 2 * SIDE) / total, widest / shortest), 0
-  end
-  self.scroll = math.max(0, math.min(self.scroll, total * self.zoom + 2 * SIDE - r.width))
-  local x = r.x + SIDE - self.scroll
-  self.places = {}
+    fitZoom = math.max(48, height * sheet.grid.frameWidth / math.max(1, sheet.grid.frameHeight) * 1.2) / shortest,
+    onDraw = function(surface, room)
+      self:drawStrip(surface, room)
+    end,
+    onSeek = function(time)
+      animation.scrub(frameAt(starts, time))
+    end,
+    -- a mark's id is its frame's number
+    onSelect = function(mark) ---@cast mark integer
+      animation.press(mark)
+    end,
+    onChange = function(mark, time) ---@cast mark integer
+      self.moving = { from = mark, to = nearestStart(starts, time) }
+    end,
+    onSubmit = function(mark, time) ---@cast mark integer
+      self.moving = nil
+      animation.moveMark(mark, nearestStart(starts, time))
+    end,
+    onCancel = function()
+      self.moving = nil
+    end,
+    onMenu = function(x, _, mark) ---@cast mark integer?
+      local index = mark or self:at(x)
+      if index then
+        if not state.chosen[index] then
+          animation.press(index)
+        end
+        self:frameMenu(sheet, frames)
+      end
+    end,
+  })
+end
+
+-- Draws the frames in the strip's room, each as wide as it shows.
+---@param surface ecs.Surface
+---@param room ui.Room
+function Frames:drawStrip(surface, room)
+  local font, _, note = draw.font("ui"), fields.textSizes()
+  local top, height, starts, drag = room.y + 2, room.height - 6, self:starts(), self.drag
   local widths = {}
-  for i in ipairs(frames) do
-    local width = self:timeOf(i) * self.zoom
-    self.places[i], widths[i] = { x = x, width = width }, width
-    x = x + width
+  self.room = room
+  for i in ipairs(self.frames) do
+    widths[i] = (starts[i + 1] - starts[i]) * room.zoom
+    self.places[i] = { x = room.x + (starts[i] - room.left) * room.zoom, width = widths[i] }
   end
   -- the pictures are of one size, the middle frame's, so one that shows longer is no larger; only a frame too narrow for it shrinks its own
   table.sort(widths)
-  self.usual = widths[math.ceil(#widths / 2)]
-end
-
-function Frames:drawRuler(surface, r, font, note)
-  local step = RULER_STEPS[#RULER_STEPS]
-  for _, s in ipairs(RULER_STEPS) do
-    if s * self.zoom >= 48 then
-      step = s
-      break
-    end
-  end
-  gpu.fill(surface, r.x, r.y, r.width, RULER, "tabRow")
-  for i = math.max(0, math.floor((self.scroll - SIDE) / self.zoom / step)), math.floor((self.scroll + r.width) / self.zoom / step) do
-    local x = r.x + SIDE - self.scroll + i * step * self.zoom
-    gpu.line(surface, x, r.y + RULER - 6, x, r.y + RULER, 1, "textDim")
-    local text = ("%.4g"):format(i * step)
-    if x + 3 + font:measure(text, note, self.scale) <= r.x + r.width then
-      gpu.text(surface, font, text, x + 3, r.y + 1, note, "textDim")
-    end
-  end
-end
-
-function Frames:drawStrip(surface, r)
-  local font, _, note = draw.font("ui"), fields.textSizes()
-  local top, height = r.y + RULER + MARKS, r.height - RULER - MARKS - 4
-  self:place(r)
-  local drag = self.drag
-  self:drawRuler(surface, r, font, note)
+  local usual = widths[math.ceil(#widths / 2)]
   for i, frame in ipairs(self.frames) do
     local x, width = self.places[i].x, self.places[i].width
-    if x < r.x + r.width and x + width > r.x then
+    if x < room.x + room.width and x + width > room.x then
       gpu.fill(surface, x, top, math.max(1, width - 1), height, state.chosen[i] and "selected" or "field")
       if self.image and width >= 6 then
         gpu.clip(surface, x, top, width - 1, height, function()
-          local room = math.min(width, self.usual)
-          drawFrame(surface, self.image, self.grid, frame, x + 2 + (width - room) / 2, top + 2, room - 5, height - note - 10)
+          local across = math.min(width, usual)
+          drawFrame(surface, self.image, self.grid, frame, x + 2 + (width - across) / 2, top + 2, across - 5, height - note - 10)
         end)
       end
       local text = seconds(self:timeOf(i))
       if font:measure(text, note, self.scale) + 6 <= width then
         gpu.text(surface, font, text, x + 4, top + height - note - 6, note, drag and drag.kind == "edge" and drag.index == i and "accent" or "textDim")
-      end
-      if state.shown == i then
-        -- the frame that the picture shows
-        gpu.fill(surface, x, r.y + RULER - 3, math.max(2, width - 1), 3, "info")
       end
       if state.chosen[i] then
         gpu.outline(surface, x, top, math.max(2, width - 1), height, 2, "accent")
@@ -609,37 +647,18 @@ function Frames:drawStrip(surface, r)
       end
     end
   end
-  -- a mark's name has the room up to the next mark
-  local marked = {}
-  for i, frame in ipairs(self.frames) do
-    marked[#marked + 1] = frame.mark ~= "" and i or nil
-  end
-  for n, i in ipairs(marked) do
-    local x = self.places[i].x
-    local after = marked[n + 1] and self.places[marked[n + 1]].x or r.x + r.width
-    gpu.fill(surface, x, r.y + RULER + 3, 2, MARKS - 3, "warning")
-    if after - x > 12 then
-      gpu.clip(surface, x, r.y + RULER, after - x - 4, MARKS, function()
-        gpu.text(surface, font, self.frames[i].mark, x + 6, r.y + RULER + 2, note, "warning")
-      end)
-    end
-  end
   if drag and drag.kind == "move" and drag.gap then
     local place = self.places[math.max(1, drag.gap)]
-    gpu.fill(surface, place.x + (drag.gap > 0 and place.width or 0) - 2, top - 4, 3, height + 8, "accent")
+    gpu.fill(surface, place.x + (drag.gap > 0 and place.width or 0) - 2, room.y, 3, room.height, "accent")
   end
 end
 
 function Frames:afterShow()
-  local surface, r = self.surface, ui.rect(self.panel, "strip")
-  self.surface, self.strip = nil, r
-  if not (self.frames and self.frames[1] and r) or r.width < 1 or r.height < RULER + MARKS + 8 then
-    self.places = {}
+  local surface = self.surface
+  self.surface = nil
+  if not (self.frames and self.frames[1]) then
     return
   end
-  gpu.clip(surface, r.x, r.y, r.width, r.height, function()
-    self:drawStrip(surface, r)
-  end)
   local p, shown = ui.rect(self.panel, "picture"), self.frames[state.shown]
   if p and shown and self.image then
     gpu.clip(surface, p.x, p.y, p.width, p.height, function()
@@ -672,25 +691,10 @@ function Frames:gapAt(x)
   return gap
 end
 
-function Frames:press(event, x, y)
-  local r = assert(self.strip)
+-- A press on the frames; the ruler and the marks take theirs themselves.
+function Frames:press(event, x)
   local index, edge = self:at(x)
-  if picture.isPan(event) then
-    self.drag = { kind = "pan", x = x, scroll = self.scroll }
-    self.zoomed = true
-  elseif event.button == 3 then
-    if index and y >= r.y + RULER then
-      if not state.chosen[index] then
-        animation.press(index)
-      end
-      self:frameMenu((animation.sheet()), self.frames)
-    end
-  elseif event.button ~= 1 then
-    return
-  elseif y < r.y + RULER then
-    self.drag = { kind = "ruler" }
-    self:move(x)
-  elseif edge and y >= r.y + RULER + MARKS then
+  if edge then
     self.drag = { kind = "edge", index = edge, from = self.places[edge].x, off = x - self.places[edge].x - self.places[edge].width, duration = self.frames[edge].duration }
   elseif index then
     local how = event.ctrl and "toggle" or event.shift and "range" or nil
@@ -707,15 +711,8 @@ end
 
 function Frames:move(x)
   local drag = assert(self.drag)
-  if drag.kind == "pan" then
-    self.scroll = drag.scroll - (x - drag.x)
-  elseif drag.kind == "ruler" then
-    local index = self:at(x)
-    if index then
-      animation.scrub(index)
-    end
-  elseif drag.kind == "edge" then
-    drag.duration = math.max(STEP, math.floor((x - drag.off - drag.from) / self.zoom / STEP + 0.5) * STEP)
+  if drag.kind == "edge" then
+    drag.duration = math.max(STEP, math.floor((x - drag.off - drag.from) / self.room.zoom / STEP + 0.5) * STEP)
   elseif drag.gap or math.abs(x - drag.x) > THRESHOLD then
     drag.gap = self:gapAt(x)
   end
@@ -736,7 +733,7 @@ end
 
 -- a drag gets its moves and its release first, also over a button
 function Frames:beforeEvent(event)
-  if self.drag and self.frames and (event.type == "pointerMove" or event.type == "pointerUp") then
+  if self.drag and self.frames and self.room and (event.type == "pointerMove" or event.type == "pointerUp") then
     if event.type == "pointerMove" then
       self:move(event.x / self.scale)
     else
@@ -749,7 +746,7 @@ end
 
 function Frames:event(event)
   follows(self, event)
-  local kind, r = event.type, self.strip
+  local kind, r = event.type, self.room
   local x, y = (event.x or 0) / self.scale, (event.y or 0) / self.scale
   if kind == "shown" or kind == "hidden" then
     seen[self] = kind == "shown" or nil
@@ -757,8 +754,7 @@ function Frames:event(event)
     return
   elseif kind == "keyDown" then
     if event.key == "F" and not event.ctrl and not event.alt and not event.shift then
-      self.zoomed = nil
-      self.panel:redraw()
+      ui.fit(self.panel, "strip")
       return true
     end
     return keyDown(event)
@@ -766,26 +762,15 @@ function Frames:event(event)
     return
   end
   local inside = x >= r.x and x < r.x + r.width and y >= r.y and y < r.y + r.height
-  if kind == "pointerDown" and inside then
-    self:press(event, x, y)
+  if kind == "pointerDown" and event.button == 1 and inside then
+    self:press(event, x)
   elseif kind == "pointerMove" or kind == "pointerLeave" then
     local _, edge = self:at(x)
-    edge = kind == "pointerMove" and inside and y >= r.y + RULER + MARKS and edge or nil
+    edge = kind == "pointerMove" and inside and edge or nil
     if edge == self.edge then
       return
     end
     self.edge = edge
-  elseif kind == "wheel" and inside then
-    local across, down = event.scrollX or 0, event.scrollY or 0
-    if event.ctrl and down ~= 0 then
-      -- around the pointer's time, by a quarter
-      local time = (x - r.x - SIDE + self.scroll) / self.zoom
-      self.zoom = math.max(10, math.min(20000, self.zoom * (down > 0 and 1.25 or 0.8)))
-      self.scroll, self.zoomed = time * self.zoom - (x - r.x - SIDE), true
-    elseif not event.ctrl then
-      -- the strip goes on sideways alone, so the wheel moves it there, with Shift or without
-      self.scroll = self.scroll + (across - down) * fields.wheelStep()
-    end
   else
     return
   end
@@ -794,17 +779,12 @@ end
 
 -- what a test reads of the panel: its elements' rectangles, and its frames' places in the strip, in layout units
 function Frames:testState()
-  local rects, places = {}, {}
-  for _, id in ipairs({ "add", "new", "play", "loop", "time", "mark", "strip", "picture", "animations" }) do
-    local r = ui.rect(self.panel, id)
-    rects[id] = r and { x = r.x, y = r.y, width = r.width, height = r.height }
-  end
+  local rects, places = fields.rects(self.panel, { "add", "new", "play", "loop", "time", "mark", "strip", "picture", "animations" }), {}
   for i, place in ipairs(self.places) do
-    places[i] = { x = place.x, width = place.width, y = self.strip.y + RULER + MARKS + 20, ruler = self.strip.y + 6 }
+    places[i] = { x = place.x, width = place.width, y = self.room.y + 20, ruler = rects.strip.y + 6, flag = fields.rects(self.panel, { "strip:" .. i })["strip:" .. i] }
   end
   for i in ipairs(select(1, animation.sheet()) and assert(animation.sheet()).animations or {}) do
-    local r = ui.rect(self.panel, "animations:" .. i)
-    rects["animation" .. i] = r and { x = r.x, y = r.y, width = r.width, height = r.height }
+    rects["animation" .. i] = fields.rects(self.panel, { "animations:" .. i })["animations:" .. i]
   end
   local chosen = {}
   for i in pairs(state.chosen) do

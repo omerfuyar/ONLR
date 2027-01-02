@@ -257,6 +257,18 @@ function animation.setMark(mark)
   end)
 end
 
+---Moves a frame's mark to another frame, and the mark of that one, if it has one, back, so none is lost.
+---@param from integer
+---@param to integer
+function animation.moveMark(from, to)
+  if from ~= to then
+    animation.edit("Move Mark", function(frames)
+      frames[from].mark, frames[to].mark = frames[to].mark, frames[from].mark
+    end)
+    animation.press(to)
+  end
+end
+
 ---Moves the chosen frames between two others.
 ---@param gap integer after which frame; 0 for the start
 function animation.moveTo(gap)

@@ -123,11 +123,51 @@ return {
     typed("time", "0.1")
     test.match(first(), before, "the chosen frames take one time, and are one run again")
 
+    -- the wheel zooms the sheet around the pointer, also far in, and F shows all of it
+    do
+      local r, whole = test.rect(ids["onlr.sheet"]), sheet()
+      local cell = whole.cells["2,1"]
+      test.wheel(r.x + cell.x, r.y + cell.y, 2)
+      local now = sheet()
+      check(now.zoom > whole.zoom and math.abs(now.cells["2,1"].x - cell.x) <= 1, ("the wheel zooms the sheet: %g to %g"):format(whole.zoom, now.zoom))
+      -- a press of the middle button gives it the keys, and adds no frame
+      test.click(r.x + cell.x, r.y + cell.y, 2)
+      test.key("f")
+      test.match(sheet().cells, whole.cells, "F shows the whole sheet")
+    end
+
     -- marks: typed in the field, and by the menu of a right click, which offers the marks that are there
     apart()
     test.click(onStrip(3))
     typed("mark", "hit")
     test.match(first(), "roll loop: 1-2/1/0.1, 3-4/1/0.1 hit", "a mark starts a run")
+    -- its flag under the ruler drags it to another frame, and Escape leaves it
+    local function flag(i)
+      local r, at = test.rect(ids["onlr.frames"]), frames().frames[i].flag
+      return r.x + at.x + at.width / 2, r.y + at.y + at.height / 2
+    end
+    local fx, fy = flag(3)
+    local wide = frames().frames[1].width
+    test.drag(fx, fy, fx - 1.8 * wide, fy)
+    test.match({ first(), frames().chosen }, { "roll loop: 1-4/1/0.1 hit", { 1 } }, "a mark's flag dragged to the first frame")
+    test.key("Ctrl+Z")
+    fx, fy = flag(3)
+    test.press(fx, fy)
+    test.move(fx - wide, fy)
+    test.move(fx - 2 * wide, fy)
+    test.key("Escape")
+    test.release(fx - 2 * wide, fy)
+    test.match(first(), "roll loop: 1-2/1/0.1, 3-4/1/0.1 hit", "Escape leaves the mark")
+    -- the ruler shows the frame at a time, and the wheel moves along with Ctrl zoomed in
+    local second = frames().frames[2]
+    local sr = test.rect(ids["onlr.frames"])
+    test.click(sr.x + second.x + second.width / 2, sr.y + second.ruler)
+    test.match(frames().shown, 2, "a press on the ruler shows the frame there")
+    test.wheel(sr.x + second.x, sr.y + second.y, 3, "Ctrl")
+    check(frames().frames[1].width > 1.6 * wide, "Ctrl and the wheel zoom the frames")
+    test.key("f")
+    check(math.abs(frames().frames[1].width - wide) < 0.1, "F shows all of them")
+    test.click(onStrip(3))
     local mx, my = onStrip(1)
     test.click(mx, my, 3)
     test.choose("hit")

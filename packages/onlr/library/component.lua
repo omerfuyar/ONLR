@@ -415,6 +415,59 @@ end
 ---@type table<string, onlr.Type>
 local types = {}
 local loading = {}
+---@type table<string, string[]>
+local lackedPackages = {}
+
+---The packages that the project lacks and a type's components need beside them (DESIGN 6.6), as its last read found: any one of them would do. Nil
+---when none is lacked.
+---@param name string
+---@return string[]?
+function component.lackedPackages(name)
+  return lackedPackages[name]
+end
+
+-- The package that a type's name names and the project lacks, such as particles of particles.emitter.
+---@param name string
+---@return string?
+local function lackedPackage(name)
+  local first = name:match("^([^.]+)%.")
+  return first and not component.space().names[first] and not love.filesystem.getInfo("packages/" .. first) and first or nil
+end
+
+-- Reads the types of one need, which a component has beside it: any one of them will do, so one of a package that the project lacks is left out while
+-- another is there.
+---@param name string the type that needs them
+---@param file string
+---@param names string[]
+---@return string[] found those that the project has
+local function readNeeded(name, file, names)
+  local packages, found = {}, {}
+  for _, one in ipairs(names) do
+    if one == name then
+      error(("the types %s need each other in a circle"):format(name), 0)
+    end
+    local package = lackedPackage(one)
+    local ok, why = true, nil
+    if not package then
+      ok, why = pcall(component.type, one)
+    end
+    local lacked = package and { package } or lackedPackages[one]
+    if not ok and not lacked then
+      error(why, 0)
+    end
+    if ok and not package then
+      found[#found + 1] = one
+    end
+    for _, each in ipairs(lacked or {}) do
+      packages[#packages + 1] = each
+    end
+  end
+  if not found[1] then
+    lackedPackages[name] = packages
+    error(("%s: needs %s, of the package %s, which the project lacks"):format(file, table.concat(names, " or "), table.concat(packages, " or ")), 0)
+  end
+  return found
+end
 
 local function isEnabled(self)
   local r = life.records[self]
@@ -534,12 +587,7 @@ function component.read(name, file, t)
       end
       -- only node-level needs are loaded and checked for cycles here; above/tree are metadata (so packages can name each other without cycles)
       if where == "node" then
-        for _, one in ipairs(names) do
-          if one == name then
-            error(("the types %s need each other in a circle"):format(name), 0)
-          end
-          component.type(one)
-        end
+        names = readNeeded(name, file, names)
       end
       info.needs[#info.needs + 1] = { types = names, where = where, when = when }
     end
@@ -583,6 +631,8 @@ function component.type(name)
   if loading[name] then
     error(("the types %s need each other in a circle"):format(name), 0)
   end
+  -- what its last read lacked may be there now
+  lackedPackages[name] = nil
   local file = find(name)
   local ok, t
   if isScript(file) then

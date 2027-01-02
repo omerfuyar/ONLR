@@ -359,7 +359,8 @@ local function declared(name, decl)
 end
 
 -- Answers what a component type declares: its icon for the node view, its properties in their order, with whether a save keeps each, the
--- types that it needs, and whether its components show something in the node view, and have bounds there (DESIGN 12.5).
+-- types that it needs, and whether its components show something in the node view, and have bounds there; or why it cannot be read, and the packages that it
+-- needs and the project lacks (DESIGN 12.5).
 local function answer(name)
   local said ---@type onlr.Marks
   local ok, info = pcall(function()
@@ -370,7 +371,7 @@ local function answer(name)
   if not ok then
     -- the graph and the block of an ira-script that cannot be built, which its panel marks (DESIGN 13.9)
     local path, block = graph.errorBlock(tostring(info))
-    send({ type = "answer", name = name, error = tostring(info), graph = path, block = block })
+    send({ type = "answer", name = name, error = tostring(info), graph = path, block = block, lacks = component.lackedPackages(name) })
     return
   end
   local properties = {}
