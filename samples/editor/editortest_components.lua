@@ -324,9 +324,10 @@ local function componentsTest(test)
       return entries
     end
     check(waitUntil(function()
-      local lost = needy().lost
-      return lost ~= nil and lost.enabled == false
-    end, 10), "the component whose needed package the project lacks is dimmed")
+      local lost, either = test.call("onlr.typeInfo", "needy.lost"), test.call("onlr.typeInfo", "needy.either")
+      return lost ~= nil and lost.lacks ~= nil and either ~= nil
+    end, 10), "the preview answers the new package's types")
+    check(needy().lost.enabled == false, "the component whose needed package the project lacks is dimmed")
     check(needy().either.enabled ~= false, "the one that may have onlr.sprite instead is not")
     test.match(help.said(test, "bump.body"), {}, "the console says nothing of it")
     local refused = help.act(test, "addComponent", "nodes/start.lua", "aaaaaa", "needy.lost")
@@ -355,7 +356,7 @@ local function componentsTest(test)
     end, 10), "bump.body copies bump in and is added:\n" .. read("nodes/start.lua"))
     check(help.said(test, "Added ONLR's bump package to the project, in packages/bump, for bump.body.")[1], "the console says that bump came with bump.body")
     check(waitUntil(function()
-      return needy().lost.enabled ~= false
+      return test.call("onlr.typeInfo", "needy.lost").lacks == nil
     end, 10), "with bump there, needy's component can be added")
     help.remove(test, "packages/needy")
 
