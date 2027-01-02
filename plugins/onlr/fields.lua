@@ -15,7 +15,9 @@ local STYLES = ui.styles()
 
 -- The endings that the system's dialog shows for a kind of file, as LÖVE reads them.
 local PATTERNS = {
-  image = "png;jpg;jpeg;bmp;tga;hdr;pic;exr;dds;ktx",
+  image = "png;jpg;jpeg;bmp;tga;hdr;pic;exr;dds;ktx;aseprite;ase",
+  -- the window's icon, which LÖVE reads itself, so no Aseprite file (DESIGN 6.9)
+  icon = "png;jpg;jpeg;bmp;tga",
   sound = "wav;ogg;oga;ogv;mp3;flac;abc;mod;s3m;xm;it",
   font = "ttf;otf;fnt",
   nodeFile = "lua",
@@ -27,7 +29,7 @@ local PATTERNS = {
 fields.PATTERNS = PATTERNS
 
 -- The folder that the dialog of a kind of file starts in, when the field holds no file, as the project keeps that kind (DESIGN 13.4).
-local START_FOLDERS = { image = "images/", sound = "sounds/", font = "fonts/", nodeFile = "nodes/", shader = "shaders/" }
+local START_FOLDERS = { image = "images/", icon = "images/", sound = "sounds/", font = "fonts/", nodeFile = "nodes/", shader = "shaders/" }
 
 -- Where the dialog of a file's field starts: at the file that the field holds, else in the folder of its kind, else in the project's folder.
 local function dialogStart(value, kind)
@@ -168,7 +170,7 @@ function fields.pickButton(panel, id, entries)
 end
 
 -- The icon of each kind of reference that holds no file, as the files panel shows such files (DESIGN 13.4).
-local KIND_ICONS = { image = "fileImage", sound = "fileSound", font = "fileFont", shader = "fileShader", nodeFile = "fileNode" }
+local KIND_ICONS = { image = "fileImage", icon = "fileImage", sound = "fileSound", font = "fileFont", shader = "fileShader", nodeFile = "fileNode" }
 
 ---The Open button of a reference, after its target (DESIGN 13.4): the icon of the file's kind, as the files panel shows it, which opens the
 ---file where it is edited, as a double click there does. It is dimmed while the reference holds no file, or one that is missing.

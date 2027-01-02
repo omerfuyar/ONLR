@@ -126,6 +126,51 @@ function love.load()
   end)
   write("samples/animation/images/sheet.png", sheet:encode("png"):getString())
 
+  -- A small hero, 16 pixels square, as Aseprite would save it (DESIGN 6.9): of a palette, with a layer for the legs under one for the body, and
+  -- the tags idle, two slow frames, and walk, four quick ones. Each letter is a color: . none, o outline, s skin, h hat, r shirt, b trousers.
+  local COLORS = { o = 1, s = 2, h = 3, r = 4, b = 5 }
+  local BODY = {
+    ".....oooo.....", "....ohhhho....", "...ohhhhhhoo..", "...oooooooohh.", "....osssoso...", "....ossssso...", ".....ossso....",
+    "....orrrro....", "...osrrrrso...", "...osrrrrso...", "....orrrro....",
+  }
+  local LEGS = {
+    { "....obbbbo....", "....obobbo....", "....oo..oo...." },
+    { "....obbbbo....", "...obbobbo....", "...oo....oo..." },
+    { "....obbbbo....", ".....obbo.....", ".....oooo....." },
+    { "....obbbbo....", "....obbobbo...", "...oo....oo..." },
+  }
+  local function art(rows)
+    local bytes = {}
+    for _, row in ipairs(rows) do
+      for x = 1, 14 do
+        bytes[#bytes + 1] = string.char(COLORS[row:sub(x, x)] or 0)
+      end
+    end
+    return { width = 14, height = #rows, pixels = table.concat(bytes), x = 1 }
+  end
+  local function part(rows, layer, y)
+    local cel = art(rows)
+    cel.layer, cel.y = layer, y
+    return cel
+  end
+  local hero = {
+    width = 16, height = 16, depth = 8, layers = { { name = "Legs" }, { name = "Body" } },
+    palette = { { 0, 0, 0, 0 }, { 34, 32, 52 }, { 238, 195, 154 }, { 217, 87, 99 }, { 99, 155, 255 }, { 91, 110, 225 } },
+    tags = { { name = "idle", from = 1, to = 2 }, { name = "walk", from = 3, to = 6 } },
+    frames = {
+      { ms = 500, cels = { part(LEGS[1], 0, 12), part(BODY, 1, 1) } },
+      { ms = 500, cels = { { layer = 0, link = 1, x = 1, y = 12 }, part(BODY, 1, 2) } },
+    },
+  }
+  for i = 1, 4 do
+    hero.frames[i + 2] = { ms = 120, cels = { part(LEGS[i], 0, 12), part(BODY, 1, i % 2 == 0 and 2 or 1) } }
+  end
+  local file = assert(loadfile("samples/animation/drawing.lua"))()(hero, function(pixels)
+    return love.data.compress("string", "zlib", pixels)
+  end)
+  write("samples/animation/images/hero.aseprite", file)
+  write("samples/gallery/images/hero.aseprite", file)
+
   -- A tileset of two tiles, 16 pixels square: red, then blue.
   local tiles = love.image.newImageData(32, 16)
   tiles:mapPixel(function(x)

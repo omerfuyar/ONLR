@@ -622,3 +622,31 @@ return {
   - An event whose `out` leads on to nothing builds no function, so the engine calls nothing for it.
   - An ira-script's property is of a kind that `onlr.property` declares with a default or with options alone: not a `group`, a `list`, a `component` or `values`. The graph panel offers `bool`, `integer`, `number`, `string`, `vector` and `color` (13.9).
   - A graph's properties are all shown in the inspector: a graph keeps no value of its own that the inspector does not show.
+
+### 6.9 Aseprite files
+
+Any property of the kind `image` may name a drawing of Aseprite's, `images/hero.aseprite` or `.ase`, as it is: the file that the user saves in Aseprite is the one that the game reads, as the owner asked on 2027-01-02, after Unity's importer of such files. Nothing is exported from it, and no file is made beside it, so there is one source to change and none to keep in step.
+
+- `library/aseprite.lua` reads the format, which Aseprite describes openly, in plain Lua: LÖVE reads no such file, and no library does so that needs neither Aseprite nor an export. It only asks for a function that unpacks zlib, LÖVE's in the game and OpenECS-std's compress in the editor, so both read a file alike. OpenECS-std's image reads the format too, for what it shows itself, the files panel and the asset viewer (13.7), which show the first frame.
+- **The image.** A file of one frame is its picture. One with several is a sheet: its frames in rows, a clear pixel between two, so a neighbour never shows at a frame's edge. How many stand in a row follows from a frame's width alone, as many as 512 pixels hold, and four at least, so a frame stays where it was when others are drawn after it, and a `quad` picked from the sheet (13.14) still holds.
+- **A sprite** of such a file without a `quad` shows its first frame, not the whole sheet, and its `bounds()` are the frame's. A `quad` picks another part of the sheet, as of any image. Every other property that names an image, such as a tileset's or a shader's, gets the whole sheet.
+- **An animation** (10.3) beside the sprite plays the file's tags, each an animation of its name, in the tag's direction: forward, reverse, ping-pong or ping-pong reverse. Each frame shows for its own time in the file. A file without tags is one animation, `all`.
+- **Who owns what,** as the owner chose: the file has the frames, their order and their times; the node has the marks, Loop and which animation plays first. So the component's `animations` only hold what a node adds to a tag, by its name, and need no frames:
+
+  ``` lua
+  animation = {
+    animations = {
+      { name = "punch", loop = false, marks = { { frame = 3, name = "hit" } } },
+    },
+  },
+  sprite = { image = "images/hero.aseprite" },
+  ```
+
+- **A new save** changes the editor at once (13.6), and the running game, which goes on at the frame that it showed (12.7). A mark stays on the frame of its number. One past a tag's new end waits until the tag is as long again.
+- It reads RGBA, grayscale and indexed drawings, with each frame's palette; layers and groups, with their opacity and all the blend modes; cels that are linked, moved in order by their z, or made of tiles, with the tiles' flips. Hidden and reference layers are left out, as in Aseprite's own export. The two readers, ONLR's and std's, gave the same pixels for 3000 random drawings.
+- Two tags of one name are an error, as two animations are. A file that cannot be read is an error that says why, as of any image.
+- The limits, as they are now:
+  - A tag's count of repeats, slices, the text that Aseprite keeps with a tag or a layer, color profiles, tilesets in other files, and pixels that are not square are not read.
+  - A sheet is at most 16384 pixels wide and high. An old phone's graphics chip may take less, as of any large image.
+  - A drawing of 512 x 512 with 24 frames of 3 layers takes about 0.23 s to read on a desktop. `loadAhead` reads it in its thread (7.5); otherwise the game waits for it, as for a large PNG.
+  - The window's icon is read by LÖVE itself, before the engine, so it takes no such file.

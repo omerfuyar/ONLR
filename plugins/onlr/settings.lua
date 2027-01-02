@@ -176,7 +176,7 @@ function Settings:view()
   -- LÖVE's window icon, which the window and the taskbar show, and the Windows build's executable (DESIGN 14.2). A game reads only
   -- its own folder, so a file outside it is copied in first, after asking, as the inspector's fields do (DESIGN 13.4).
   windowRows[#windowRows + 1] = (function()
-    local icon = fields.reference(self.panel, "window.icon", type(window.icon) == "string" and window.icon or nil, { kind = "image", set = function(path)
+    local icon = fields.reference(self.panel, "window.icon", type(window.icon) == "string" and window.icon or nil, { kind = "icon", set = function(path)
       project.setManifest("window.icon", path ~= "" and path or nil)
     end })
     return row("window.icon", "Icon", "Window, taskbar, and Windows .exe icon", icon, window.icon ~= nil, unset("window.icon"))

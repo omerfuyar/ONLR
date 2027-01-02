@@ -23,7 +23,7 @@ This document explains how ONLR is built: its parts, the project's files, the en
 | 3. Projects                 | [design/01-foundations.md](design/01-foundations.md#3-projects)                         | `manifest.lua`, project folders                                               |
 | 4. Data files               | [design/01-foundations.md](design/01-foundations.md#4-data-files)                       | `packages/onlr/library/data.lua`, `formats.lua`                               |
 | 5. Nodes                    | [design/02-nodes-and-components.md](design/02-nodes-and-components.md#5-nodes)          | `packages/onlr/library/node.lua`, `tree.lua`                                  |
-| 6. Components               | [design/02-nodes-and-components.md](design/02-nodes-and-components.md#6-components)     | `packages/onlr/library/component.lua`, `property.lua`, `graph.lua`, `blocks/` |
+| 6. Components               | [design/02-nodes-and-components.md](design/02-nodes-and-components.md#6-components)     | `packages/onlr/library/component.lua`, `property.lua`, `graph.lua`, `blocks/`, `aseprite.lua` |
 | 7. The engine's functions   | [design/03-engine-runtime.md](design/03-engine-runtime.md#7-the-engines-functions)      | `packages/onlr/library/tree.lua`, `save.lua`, `translate.lua`                 |
 | 8. The loop                 | [design/03-engine-runtime.md](design/03-engine-runtime.md#8-the-loop)                   | `packages/onlr/library/loop.lua`, `life.lua`, `init.lua`                      |
 | 9. Instances                | [design/03-engine-runtime.md](design/03-engine-runtime.md#9-instances)                  | `packages/onlr/library/instances.lua`                                         |

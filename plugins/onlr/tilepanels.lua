@@ -107,7 +107,7 @@ end
 -- The Tileset bar
 
 -- The image files of the project, which a tileset is made from.
-local IMAGES = { "png", "jpg", "jpeg", "bmp", "tga" }
+local IMAGES = { "png", "jpg", "jpeg", "bmp", "tga", "aseprite", "ase" }
 
 -- A free path in tilesets/ for a name.
 local function freeTileset(name)

@@ -12,7 +12,7 @@ What the owner chose on 2026-12-31 is built. What comes next is the owner's choi
 
 ## Engine
 
-- **Ideas for later:** animations of an Aseprite file brought into `onlr.animation`, as Import brings Tiled's maps; a particle editor panel (similar to Hot Particles), with which `particles` would be built into the engine first (DESIGN 11.2).
+- **Ideas for later:** a particle editor panel (similar to Hot Particles), with which `particles` would be built into the engine first (DESIGN 11.2).
 - **Shaders (open limits, DESIGN 6.7, 6.8, 10):**
   - `time` precision on phones whose pixel shaders lack high precision (wrapping period vs jump).
   - A `bool` pin kind in ira-shaders (currently `number` 1 or 0).

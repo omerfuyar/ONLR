@@ -108,6 +108,31 @@ local function get(key, make)
   return entry
 end
 
+-- What an Aseprite file holds beside its pixels, its frames' times and its tags, by the image that was made of it, for onlr.sprite and
+-- onlr.animation (DESIGN 6.9).
+---@type table<love.Image, onlr.Drawing>
+data.drawings = setmetatable({}, { __mode = "k" })
+
+---The pixels of an image file, which the decoder's thread also reads with this (DESIGN 7.5): LÖVE's, or an Aseprite file's sheet.
+---@param path string
+---@return love.ImageData
+---@return onlr.Drawing? drawing an Aseprite file's
+function data.pixels(path)
+  local aseprite = require("onlr.library.aseprite")
+  if not aseprite.is(path) then
+    return love.image.newImageData(path)
+  end
+  local drawing, pixels, width, height = aseprite.read(assert(love.filesystem.read(path)), function(packed)
+    return love.data.decompress("string", "zlib", packed) --[[@as string]]
+  end)
+  if not drawing then
+    error(("%s: %s"):format(path, pixels), 0)
+  end
+  local made = love.image.newImageData(width, height)
+  require("ffi").copy(made:getFFIPointer(), pixels, width * height * 4)
+  return made, drawing
+end
+
 -- What each loaded object was loaded from: an image's or a sound's path, and a font's path and size.
 -- The game sends a reference as what it names (DESIGN 12.6).
 ---@type table<any, string|table>
@@ -168,15 +193,21 @@ end
 ---@param path string? nil only for a font
 ---@param option any the font's size, or whether a sound streams
 ---@param decoded love.Data? the image's or the sound's contents, which onlr.tree.loadAhead decoded in a thread; read from the file when nil
+---@param drawing onlr.Drawing? what an Aseprite file held beside its decoded pixels
 ---@return any value
 ---@return string key
-function data.load(kind, path, option, decoded)
+function data.load(kind, path, option, decoded, drawing)
   local key
   local entry
   if kind == "image" then
     key = data.key(kind, path)
     entry = loaded[key] or (need(path) or get(key, function()
-      return love.graphics.newImage(decoded or path --[[@as string]])
+      if not decoded and require("onlr.library.aseprite").is(path --[[@as string]]) then
+        decoded, drawing = data.pixels(path --[[@as string]])
+      end
+      local image = love.graphics.newImage(decoded or path --[[@as string]])
+      data.drawings[image] = drawing
+      return image
     end))
   elseif kind == "font" then
     key = fontKey(path, option)

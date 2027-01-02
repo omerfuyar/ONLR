@@ -74,10 +74,10 @@ local function drainStopped()
   end
 end
 
-local function hold(job, kind, path, option, decoded)
+local function hold(job, kind, path, option, decoded, drawing)
   local expectedKey = data.key(kind, path, option)
   local existed = data.isLoaded(expectedKey)
-  local ok, value, key = pcall(data.load, kind, path, option, decoded)
+  local ok, value, key = pcall(data.load, kind, path, option, decoded, drawing)
   if ok then
     data.hold(key)
     job.keys[#job.keys + 1] = key
@@ -204,14 +204,14 @@ end
 
 -- Makes the next file of a job that can be made now, or steps its detached node build; gives whether work ran.
 local function step(job, deadline)
-  local file, decoded
+  local file, decoded, drawing
   if job.decoding > 0 then
     local result = job.results:pop()
     if not result then
       return false
     end
     job.decoding = job.decoding - 1
-    file, decoded = job.files[result.index], result.decoded
+    file, decoded, drawing = job.files[result.index], result.decoded, result.drawing
   elseif job.nextMain <= #job.main then
     file = job.main[job.nextMain]
     job.nextMain = job.nextMain + 1
@@ -239,7 +239,7 @@ local function step(job, deadline)
     end
     return true
   end
-  hold(job, file.kind, file.path, file.option, decoded)
+  hold(job, file.kind, file.path, file.option, decoded, drawing)
   if decoded then
     -- its pixels or samples are LÖVE's own copy now, and can be large
     decoded:release()

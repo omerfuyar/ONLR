@@ -7,6 +7,7 @@ local process = require("process")
 local console = require("console")
 local runners = require("runners")
 local model = require("graphmodel")
+local drawings = require("drawings")
 local wires = model.wires
 
 local shared = {}
@@ -117,14 +118,15 @@ end
 function shared.placeOf(path)
   local place = editorOf(path)
   local program = not place and process.words(process.programOf(path))[1]
-  return place or program and program:match("[^/\\]*$") or shared.isCode(path) and "the code editor" or "the asset viewer"
+  return place or program and program:match("[^/\\]*$") or drawings.is(path) and "the system's program for it" or shared.isCode(path) and "the code editor" or "the asset viewer"
 end
 
 ---Opens a file that ONLR does not edit: with the program that the user chose for its ending (OpenECS-std DESIGN 20), else a Lua or GLSL
----file in the user's code editor, and any other file in the asset viewer (DESIGN 13.7).
+---file in the user's code editor, an Aseprite file in the system's program for it, which draws it, and any other file in the asset viewer
+---(DESIGN 13.7).
 ---@param path string
 function shared.openOther(path)
-  if process.programOf(path) ~= "" then
+  if process.programOf(path) ~= "" or drawings.is(path) then
     local opened, why = process.openPath(project.folder() .. path)
     if not opened then
       console.add(("%s did not open: %s"):format(path, tostring(why)), "warn", nil, "onlr")

@@ -112,7 +112,7 @@ end
 -- row of a file does. No code can close that dialog, so the panel may be gone when the answer comes, which then goes nowhere.
 function Preview:choose()
   local folder = project.folder()
-  ecs.dialog.show({ type = "openFile", filters = { { name = "Images", pattern = "png;jpg;jpeg;bmp;tga" } }, location = folder }, function(files)
+  ecs.dialog.show({ type = "openFile", filters = { { name = "Images", pattern = "png;jpg;jpeg;bmp;tga;aseprite;ase" } }, location = folder }, function(files)
     local path = not self.closed and files and files[1] and project.bringIn(files[1])
     if path then
       self.image = path

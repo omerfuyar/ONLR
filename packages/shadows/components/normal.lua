@@ -164,16 +164,15 @@ function Normal:_sync()
   end
 
   local sw, sh = sprite.image:getDimensions()
-  local q = sprite.quad
-  local useQuad = q.width > 0 and q.height > 0
-  local rw, rh = useQuad and q.width or sw, useQuad and q.height or sh
+  local qx, qy, rw, rh = sprite:getPart()
+  local useQuad = rw ~= sw or rh ~= sh
   local origX, origY = sprite.origin.x, sprite.origin.y
 
   local prev = self._state
   local changed = not prev
     or prev[1] ~= ox or prev[2] ~= oy or prev[3] ~= ax or prev[4] ~= ay or prev[5] ~= bx or prev[6] ~= by
     or prev[7] ~= img or prev[8] ~= effStrength or prev[9] ~= self.flipY or prev[10] ~= mask
-    or prev[11] ~= layerVersion or prev[12] ~= useQuad or prev[13] ~= q.x or prev[14] ~= q.y
+    or prev[11] ~= layerVersion or prev[12] ~= useQuad or prev[13] ~= qx or prev[14] ~= qy
     or prev[15] ~= rw or prev[16] ~= rh or prev[17] ~= origX or prev[18] ~= origY
 
   if not changed then
@@ -193,7 +192,7 @@ function Normal:_sync()
   local st = self._state
   st[1], st[2], st[3], st[4], st[5], st[6] = ox, oy, ax, ay, bx, by
   st[7], st[8], st[9], st[10], st[11], st[12] = img, effStrength, self.flipY, mask, layerVersion, useQuad
-  st[13], st[14], st[15], st[16], st[17], st[18] = q.x, q.y, rw, rh, origX, origY
+  st[13], st[14], st[15], st[16], st[17], st[18] = qx, qy, rw, rh, origX, origY
 
   self._effStrength = effStrength
   self._txX, self._txY = ax / lenX, ay / lenX
@@ -212,9 +211,9 @@ function Normal:_sync()
   if useQuad then
     local nw, nh = img:getDimensions()
     if self._quad then
-      self._quad:setViewport(q.x, q.y, q.width, q.height, nw, nh)
+      self._quad:setViewport(qx, qy, rw, rh, nw, nh)
     else
-      self._quad = love.graphics.newQuad(q.x, q.y, q.width, q.height, nw, nh)
+      self._quad = love.graphics.newQuad(qx, qy, rw, rh, nw, nh)
     end
   end
 

@@ -12,6 +12,7 @@ local assets = require("projectassets")
 local packaging = require("projectpackages")
 local uses = require("projectuses")
 local layers = require("projectlayers")
+local drawings = require("drawings")
 local say, absolute, there, bringIn, isNodeFile = cache.say, cache.absolute, cache.there, cache.bringIn, cache.isNodeFile
 local graphKind, graphType, eachNodeFile, getFile = cache.graphKind, cache.graphType, cache.eachNodeFile, cache.getFile
 local tree, scanTypes, emitChanged, dropHistory = cache.tree, cache.scanTypes, cache.emitChanged, cache.dropHistory
@@ -411,7 +412,7 @@ local function typeOfFile(path)
 end
 
 -- The endings of the images that a sprite shows.
-local IMAGES = { png = true, jpg = true, jpeg = true, bmp = true, tga = true }
+local IMAGES = { png = true, jpg = true, jpeg = true, bmp = true, tga = true, aseprite = true, ase = true }
 
 ---Whether a file is an image, which makes a sprite when it is dropped on a node (DESIGN 13.3, 13.4).
 ---@param path string
@@ -420,7 +421,8 @@ local function isImage(path)
   return IMAGES[(path:match("%.(%w+)$") or ""):lower()] == true
 end
 
--- A node with a sprite of an image, named after its file, as a drop makes it.
+-- A node with a sprite of an image, named after its file, as a drop makes it. An Aseprite file with frames or tags brings its animations along
+-- (DESIGN 6.9).
 ---@param image string
 ---@param to onlr.editor.FilesTo
 ---@param quad table? the part of the image
@@ -429,8 +431,10 @@ end
 local function spriteEntry(image, to, quad, origin)
   local name = image:match("([^/]*)%.%w+$")
   name = name:sub(1, 1):upper() .. name:sub(2)
+  local drawing = not quad and drawings.read(assert(cache.P).folder .. image)
   return { name = name, entry = { name = name, posX = to.x ~= 0 and to.x or nil, posY = to.y ~= 0 and to.y or nil,
-    components = { onlr = { sprite = { image = image, quad = quad, origin = origin } } } } }
+    components = { onlr = { sprite = { image = image, quad = quad, origin = origin },
+      animation = drawing and drawings.plays(drawing) and {} or nil } } } }
 end
 
 ---Puts dropped files into a node file as one change (DESIGN 13.3, 13.4): a script or an ira-script becomes a component of a node, as Add component
