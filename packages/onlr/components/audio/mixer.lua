@@ -1,11 +1,11 @@
--- The component type audio.mixer: the volumes of the game's kinds of sound, such as music and effects. A source names its
+-- The component type onlr.audio.mixer: the volumes of the game's kinds of sound, such as music and effects. A source names its
 -- kind, and plays at its own volume times its kind's. A game has one mixer, on its top node, so the volumes outlive the
--- levels, and an options menu changes them in one place (DESIGN 11.12).
+-- levels, and an options menu changes them in one place (DESIGN 10.2).
 local onlr = require("onlr")
-local mix = require("audio.mix")
+local mix = require("onlr.library.audio.mix")
 
 ---Master volume and named sound categories such as music and sfx.
----@class audio.mixer : onlr.Component
+---@class onlr.audio.mixer : onlr.Component
 ---@field master number
 ---@field kinds {name: string, volume: number, single: boolean}[]
 ---@field private applied number? the master volume last given to LÖVE
@@ -13,11 +13,10 @@ local Mixer = {}
 
 Mixer.description = "Master volume and named sound categories (such as music or sfx)."
 Mixer.editorIcon = "onlr.sound"
-Mixer.editorMixer = true
 
 Mixer.master = onlr.property.number(1, { min = 0, max = 1, description = "Master volume for all sounds" })
 Mixer.kinds = onlr.property.list(onlr.property.group({
-  name = onlr.property.string("music", { description = "Category name referenced by audio.source" }),
+  name = onlr.property.string("music", { description = "Category name, which sounds name as their Kind" }),
   volume = onlr.property.number(1, { min = 0, max = 1, description = "Volume multiplier for this category" }),
   single = onlr.property.bool(false, { description = "One at a time: a sound of this category that starts stops the one before, such as the next song" }),
 }), { description = "Named sound categories and their volume multipliers" })
@@ -25,12 +24,12 @@ Mixer.kinds = onlr.property.list(onlr.property.group({
 function Mixer:enable()
   local running = mix.mixer
   if running and running ~= self and not running.node:isDestroyed() and running:isEnabled() then
-    error("audio.mixer: a game has one mixer, and " .. running.node.name .. " has it", 0)
+    error("onlr.audio.mixer: a game has one mixer, and " .. running.node.name .. " has it", 0)
   end
   local seen = {}
   for _, kind in ipairs(self.kinds) do
     if seen[kind.name] then
-      error(("audio.mixer on %s: two kinds are named %s"):format(self.node.name, kind.name), 0)
+      error(("onlr.audio.mixer on %s: two kinds are named %s"):format(self.node.name, kind.name), 0)
     end
     seen[kind.name] = true
   end
@@ -61,7 +60,7 @@ local function kindOf(self, name, who)
       return kind
     end
   end
-  error(("%s: the audio.mixer on %s has no kind %s"):format(who, self.node.name, tostring(name)), 0)
+  error(("%s: the onlr.audio.mixer on %s has no kind %s"):format(who, self.node.name, tostring(name)), 0)
 end
 
 -- Not called by the engine: scripts call these.
@@ -80,7 +79,7 @@ function Mixer:setVolume(name, volume)
   kindOf(self, name, "setVolume").volume = volume
 end
 
--- For audio.source: the volume of a kind. Without the kind, an error that names the source.
+-- For the sounds: the volume of a kind. Without the kind, an error that names who plays one.
 ---@param name string
 ---@param who string
 ---@return number
@@ -88,7 +87,7 @@ function Mixer:_volumeOf(name, who)
   return kindOf(self, name, who).volume
 end
 
--- For audio.source: whether a kind plays one sound at a time.
+-- For onlr.audio.source: whether a kind plays one sound at a time.
 ---@param name string
 ---@param who string
 ---@return boolean

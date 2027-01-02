@@ -2,7 +2,7 @@
 local help = dofile("editorhelp.lua")
 local check, panelOf = help.check, help.panelOf
 
--- The States workspace (DESIGN 13.13): the diagram of node B's state machine, whose package comes in with it. States and events are made,
+-- The States workspace (DESIGN 13.13): the diagram of node B's state machine. States and events are made,
 -- named, joined and deleted in it, the node file holds what the inspector would write, and while the game plays, a click on an arrow fires its
 -- event.
 local function statesTest(test)
@@ -10,17 +10,17 @@ local function statesTest(test)
   local function machine()
     local file = assert(load(test.call("onlr.text", "nodes/start.lua"), "start", "t", {}))()
     for _, node in ipairs(file.children) do
-      local held = node.id == "bbbbbb" and node.components.statemachine
+      local held = node.id == "bbbbbb" and node.components.onlr and node.components.onlr.states
       if held then
         local events, places = {}, {}
-        for i, event in ipairs(held.machine.events or {}) do
+        for i, event in ipairs(held.events or {}) do
           events[i] = ("%s: %s > %s"):format(event.name, event.from, event.to)
         end
-        for state in pairs(held.machine.places or {}) do
+        for state in pairs(held.places or {}) do
           places[#places + 1] = state
         end
         table.sort(places)
-        return { events = events, places = places, initial = held.machine.initial }
+        return { events = events, places = places, initial = held.initial }
       end
     end
   end
@@ -29,7 +29,6 @@ local function statesTest(test)
   end
 
   test.call("onlr.choose", "nodes/start.lua", { "bbbbbb" }, false, false)
-  test.match(test.call("onlr.typeFile", "statemachine.machine"), "", "the project has no state machines yet")
   test.call("ecs.workspace.switch5")
   test.wait(0.2)
   local id = panelOf(test, "onlr.states", 5)
@@ -63,12 +62,11 @@ local function statesTest(test)
     test.wait()
   end
 
-  -- a node without a machine: the button adds one, with its package
+  -- a node without a machine: the button adds one
   test.click(at("add"))
   test.waitUntil(function()
     return state().rects["state:idle"] ~= nil
   end, 30, "the button adds a state machine, whose first state shows")
-  check(help.exists("packages/statemachine/init.lua"), "its package came with it")
   test.match(state().states, { "idle" }, "a new machine has its initial state")
 
   -- a drag from a box's edge to an empty place makes an event and its state, both named as they are typed
@@ -191,8 +189,8 @@ local function statesTest(test)
   -- the inspector shows no row of the boxes' places, and its button opens the diagram
   test.call("ecs.workspace.switch1")
   test.wait(0.2)
-  test.match(test.panel(panelOf(test, "onlr.inspector")).test.rects["bbbbbb:statemachine.machine:give:places"], nil, "the inspector leaves the places out")
-  test.click(help.inspected(test, "bbbbbb:statemachine.machine:states"))
+  test.match(test.panel(panelOf(test, "onlr.inspector")).test.rects["bbbbbb:onlr.states:give:places"], nil, "the inspector leaves the places out")
+  test.click(help.inspected(test, "bbbbbb:onlr.states:states"))
   test.wait(0.2)
   test.match(state().file .. " " .. state().path, "nodes/start.lua bbbbbb", "the button of its card shows the diagram")
   check(pcall(test.rect, id), "in the States workspace")

@@ -69,7 +69,7 @@ Under **Open**, click **Open project…** and choose the project's folder, which
 
 1. Under **New project**, set **Name** and **Location**: type a folder, or click **…** to choose one. The line below shows the project's folder, which must be empty.
 2. Set initial **Window** size (default `1280 × 720`, changeable later in **Project settings**). New projects default to `nearest` texture filtering for pixel art; switch **Default filter** to `linear` for smooth scaling.
-3. Expand **Packages** (folded at first, showing how many are ticked) to pick what to include from **Built-in (LÖVE)** (`audio`, `particles`, `physics` checked by default), **First-party**, and **User's** (when present). You can add or remove packages anytime in **Packages** (section 7). New projects generate a `.gitignore` ignoring `.onlr/`, `out/`, and `packages/`, and record selected packages with their `version` and `source` in `manifest.lua` so fresh git clones offer to restore them.
+3. Expand **Packages** (folded at first, showing how many are ticked) to pick what to include from **LÖVE's own** (`particles` and `physics`, checked by default), **First-party**, and **User's** (when present). You can add or remove packages anytime in **Packages** (section 7). New projects generate a `.gitignore` ignoring `.onlr/`, `out/`, and `packages/`, and record selected packages with their `version` and `source` in `manifest.lua` so fresh git clones offer to restore them.
 4. Click **Create**.
 
 Project layout (DESIGN 3.1):
@@ -571,7 +571,7 @@ Navigation matches **Node view**: click/box-select, middle-drag pan, wheel zoom,
 
 A state machine keeps what a thing is doing now, such as a guard that is `idle`, then `chase`, then `hurt`. Each **state** is a name, and an **event**, such as `see`, takes the machine from one state to another. You draw it, and your scripts fire the events and do what each state means.
 
-1. Choose the guard's node, open the **States** workspace (`Alt+W`, `5`) and click **Add a state machine**. This adds the `statemachine` package if your project does not have it. The box with the triangle is the state that the machine starts in, `idle`.
+1. Choose the guard's node, open the **States** workspace (`Alt+W`, `5`) and click **Add a state machine**, which gives the node an `onlr.states`. The box with the triangle is the state that the machine starts in, `idle`.
 2. **Make an event and its state:** drag from the edge of `idle` to an empty place, type `see` and press Enter, then type the new state's name, `chase`.
 3. **Make an event back:** drag from the edge of `chase` to `idle`, and type `lose`.
 4. **An event of any state:** right-click an empty place, choose **Any state**, and drag from its edge to make `hit`, with the state `hurt`. `hit` then works whatever the guard is doing.
@@ -579,14 +579,14 @@ A state machine keeps what a thing is doing now, such as a guard that is `idle`,
 
    ```lua
    function Guard:update()
-     local machine = self.node.components.statemachine.machine
+     local machine = self.node.components.onlr.states
      if self:seesPlayer() then
        machine:fire("see") -- does nothing in a state that no "see" arrow leaves
      end
    end
 
    function Guard:stateChanged(event, from, to)
-     self.node.components.anim8.animation:play(to)
+     self.node.components.onlr.animation:play(to)
    end
    ```
 
@@ -616,8 +616,8 @@ A sprite sheet is one image with many pictures: the things of a level, or the fr
 
 **Make animations:** the frames stand in a grid. You click the frames of each animation on the sheet, and set how long each one shows.
 
-1. Choose the character's node, open the **Animation** workspace and click **Add animations** in **Frames**. This adds the `anim8` package if your project does not have it, and a sprite to the node. In the **Inspector**, set the sprite's **Image** to your sheet.
-2. In the **Inspector**, open **Grid** and set **Frame width** and **Frame height**, such as 16 and 16. **Sheet** shows the frames that the grid cuts.
+1. Choose the character's node, open the **Animation** workspace and click **Add animations** in **Frames**. This gives the node an `onlr.animation`, and a sprite if it has none. In the **Inspector**, set the sprite's **Image** to your sheet.
+2. In the **Inspector**, open **Grid** and set **Frame width** and **Frame height**, such as 16 and 16, and **Spacing** if there are empty pixels between the frames. **Sheet** shows the frames that the grid cuts.
 3. **Add frames:** click the frames on **Sheet** in the order that they show, or drag over several in a row. They go into the animation chosen at the left of **Frames**, after the frame chosen there.
 4. **Set the times:** in **Frames**, a frame is as wide as the time it shows. Drag its right edge, or choose it and type the seconds in **Time**. Choose several with `Shift` or `Ctrl` to change them together, and drag them to put them elsewhere.
 5. **Loop** says whether the animation starts again at its end. The picture at the right plays it.
@@ -627,7 +627,7 @@ A script plays an animation by its name. Calling `play` again with the same name
 
 ```lua
 function Player:update()
-  local animation = self.node.components.anim8.animation
+  local animation = self.node.components.onlr.animation
   animation:play(love.keyboard.isDown("right") and "walk" or "idle")
 end
 ```
@@ -642,13 +642,13 @@ function Player:animationMark(name, mark)
 end
 
 function Player:animationEnd(name)
-  self.node.components.anim8.animation:play("idle")
+  self.node.components.onlr.animation:play("idle")
 end
 ```
 
 **Follow a state machine:** turn on **Follow states** in the **Inspector**, on a node that has a state machine too (4.6). When the machine enters `chase`, the animation named `chase` plays. A state without an animation of its name changes nothing.
 
-- Right-click frames to mark, copy, reverse or delete them. In an ira-script, **Animation Mark** and **Animation End** are under **Event**, in **anim8**.
+- Right-click frames to mark, copy, reverse or delete them. In an ira-script, **Animation Mark** and **Animation End** are under **Event**, in **Engine**.
 - To turn a character round, set its node's **Scale** X to -1.
 - To see it working, open the **Animation** room of `samples/gallery`.
 
@@ -867,15 +867,15 @@ See the **Interface** room in `samples/gallery`.
 
 ### 6.7 Sound
 
-`audio.source` plays a sound at its node. Turn on **Stream** beside the file for long ones, such as songs. Turn on **Auto Play** for music, or play the sound from a script:
+`onlr.audio.source` plays a sound at its node. Turn on **Stream** beside the file for long ones, such as songs. Turn on **Auto Play** for music, or play the sound from a script:
 
 ``` lua
-self.node.components.audio.source:play()
+self.node.components.onlr.audio.source:play()
 ```
 
 `play` starts it, `stop` ends it, and `playNew` plays one more over those that still play, for shots and coins that overlap.
 
-**Volumes.** Put an `audio.mixer` on the top node, and name your kinds of sound in its **Kinds**, such as `music` and `effects`. Write one of them in the **Kind** of each `audio.source`. An options menu sets a whole kind at once: `onlr.tree.findComponent("audio.mixer"):setVolume("music", 0.5)`.
+**Volumes.** Put an `onlr.audio.mixer` on the top node, and name your kinds of sound in its **Kinds**, such as `music` and `effects`. Write one of them in the **Kind** of each `onlr.audio.source`, and of each `onlr.typing` that has a sound. An options menu sets a whole kind at once: `onlr.tree.findComponent("onlr.audio.mixer"):setVolume("music", 0.5)`.
 
 **Balance them by ear.** Open the **Sound** workspace (`Alt+W`, `8`):
 
@@ -884,7 +884,7 @@ self.node.components.audio.source:play()
 3. Start the music, then play the coin over it, and drag the faders until both sound right. The bar beside a fader shows how loud that kind is now.
 4. Or press **Play** and drag the faders while you play: you hear each change in the game at once. **Keep** writes the volumes into your project; without it, they are gone at **Stop**.
 
-**Songs that change.** Give each song its own node with an `audio.source`, put them on the top node so they play on from level to level, and give both the kind `music`. In the mixer, turn on **Single** for that kind: it then plays one sound at a time. With a **Fade** of 1.5 seconds on both songs, `boss:play()` fades the calm song out and the boss song in.
+**Songs that change.** Give each song its own node with an `onlr.audio.source`, put them on the top node so they play on from level to level, and give both the kind `music`. In the mixer, turn on **Single** for that kind: it then plays one sound at a time. With a **Fade** of 1.5 seconds on both songs, `boss:play()` fades the calm song out and the boss song in.
 
 **An intro that plays once.** In **Part**, **From** and **To** say which seconds of the file play, and **Loop From** where the loop goes back to. With an intro of 8 seconds, set **Loop From** to 8 and turn on **Looping**. Or drag the marks on the sound's **Wave** in the **Sound** workspace: the white ones at its ends, and the blue **loop**. Click the wave to hear it from there, and zoom with `Ctrl` and the wheel.
 
@@ -893,7 +893,7 @@ self.node.components.audio.source:play()
 - **More** holds other files that may play instead, each with its **Chance**. Two more with 0.45 and 0.1 leave 0.45 for the first one. To hear them one after another, set **Order** to **in turn**. The bar under the **Wave** does the same: **+** adds a file, and you drag the border between two to say how often each plays.
 - **Pitch** of 0.05 plays each up to 5% higher or lower, and **Volume** of 0.1 up to 10% quieter.
 
-**Sounds with a place.** Turn on **Positional** in **Place**, and add `audio.listener` to the player or the camera: the sound gets louder as they come near, and comes from its side. The file must be mono.
+**Sounds with a place.** Turn on **Positional** in **Place**, and add `onlr.audio.listener` to the player or the camera: the sound gets louder as they come near, and comes from its side. The file must be mono.
 
 See the **Sound** room in `samples/gallery`.
 
@@ -903,9 +903,7 @@ Packages wrap LÖVE libraries as components (DESIGN 11.2):
 
 | Package        | Purpose                                   | Components                                                                                                                               |
 | -------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `anim8`        | Sprite-sheet animations, on their sheet (4.7) | `anim8.animation`                                                                                                                        |
 | `astar`        | Grid pathfinding (weighted A* and automatic Jump Point Search on uniform diagonal grids, with unit clearance and live repathing) | `astar.finder`, `astar.mover`                                                                                                            |
-| `audio`        | Positional audio sources, listener, mixer | `audio.listener`, `audio.mixer`, `audio.source`                                                                                          |
 | `baton`        | Keyboard/mouse/gamepad action mapping     | `baton.input`                                                                                                                            |
 | `binser`       | Save/load `onlr.saved` state (`write`, `read`, `list`, `info`, `exists`, `remove`) | module: `require("binser.save")` |
 | `bump`         | AABB collision & sliding                  | `bump.body`, `bump.world`                                                                                                                |
@@ -915,7 +913,6 @@ Packages wrap LÖVE libraries as components (DESIGN 11.2):
 | `physics`      | Box2D rigid-body physics                  | `physics.body`, `physics.collider`, `physics.joint`, `physics.world`                                                                     |
 | `shadows`      | 2D dynamic lighting, shadows & normal maps | `shadows.caster`, `shadows.light`, `shadows.normal`, `shadows.particles`, `shadows.world`                                               |
 | `smiti18n`     | Localization from `languages/*.lua` (live-reloads on edit) | `smiti18n.language`                                                                                                                      |
-| `statemachine` | State machines, drawn as a diagram (4.6)  | `statemachine.machine`                                                                                                                   |
 | `suit`         | In-game UI widgets and layouts            | `suit.button`, `suit.checkbox`, `suit.focus`, `suit.imagebutton`, `suit.input`, `suit.label`, `suit.layout`, `suit.slider`, `suit.theme` (6.6) |
 | `tick`         | Node-scoped timers                        | `tick.timers`                                                                                                                            |
 

@@ -54,7 +54,7 @@ local function packageOrigin(name)
   end
 end
 
--- Resolves the upstream folder of a package by name (ONLR's built-in/first-party first, then the user's packages folder).
+-- Resolves the upstream folder of a package by name (ONLR's own first, then the user's packages folder).
 local function packageSource(name)
   return (packageOrigin(name))
 end
@@ -412,7 +412,7 @@ end
 
 -- The packages that ONLR ships, but the engine, and the project's, by name: each with ONLR's manifest, the project's, whether
 -- the project's is older than ONLR's or has differing files, its source, and the component types that the project's holds.
----@return { name: string, group: "builtin"|"firstParty"|"user", source: string, ours: table?, user: table?, theirs: table?, older: boolean, changed: boolean, types: string[] }[]
+---@return { name: string, group: "love"|"firstParty"|"user", source: string, ours: table?, user: table?, theirs: table?, older: boolean, changed: boolean, types: string[] }[]
 local function packages()
   if packagesFound then
     return packagesFound
@@ -461,7 +461,7 @@ local function packages()
     local upstream = entry.ours or entry.user
     local upstreamDir, originSource = packageOrigin(entry.name)
     if entry.ours then
-      entry.group = type(entry.ours.library) == "table" and "firstParty" or "builtin"
+      entry.group = type(entry.ours.library) == "table" and "firstParty" or "love"
     else
       entry.group = "user"
     end

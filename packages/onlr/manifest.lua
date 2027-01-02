@@ -14,5 +14,9 @@ return {
     { name = "waiting", arguments = "", doc = "Typing reached a [wait]" },
     { name = "typingEnd", arguments = "", doc = "Typing showed the whole text" },
     { name = "tileChanged", arguments = "column: integer, row: integer", doc = "A tile of the grid changed" },
+    { name = "animationEnd", arguments = "name: string", doc = "An animation that does not loop reached its last frame" },
+    { name = "animationMark", arguments = "name: string, mark: string", doc = "An animation came to a frame with a mark" },
+    { name = "stateChanged", arguments = "event: string, from: string, to: string", doc = "The state machine entered its first state (event and from are nil), or an event changed its state" },
+    { name = "soundEnd", arguments = "", doc = "The sound played to its end" },
   },
 }

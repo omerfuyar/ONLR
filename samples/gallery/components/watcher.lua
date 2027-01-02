@@ -5,14 +5,14 @@ local onlr = require("onlr")
 ---@class watcher : onlr.Component
 local Watcher = {}
 
-Watcher.needs = { "statemachine.machine" }
+Watcher.needs = { "onlr.states" }
 Watcher.target = onlr.property.node({ description = "The node that it watches" })
 Watcher.range = onlr.property.number(140, { min = 0 })
 Watcher.speed = onlr.property.number(60, { min = 0 })
 Watcher.label = onlr.property.component("onlr.text")
 
 function Watcher:update(dt)
-  local machine = self.node.components.statemachine.machine
+  local machine = self.node.components.onlr.states
   local dx, dy = self.target.posX - self.node.posX, self.target.posY - self.node.posY
   local near = dx * dx + dy * dy < self.range * self.range
   if near and machine:can("see") then
@@ -28,12 +28,12 @@ end
 
 -- A click hits it, from any state; Space heals it.
 function Watcher:mousepressed()
-  self.node.components.statemachine.machine:fire("hit")
+  self.node.components.onlr.states:fire("hit")
 end
 
 function Watcher:keypressed(key)
   if key == "space" then
-    self.node.components.statemachine.machine:fire("heal")
+    self.node.components.onlr.states:fire("heal")
   end
 end
 

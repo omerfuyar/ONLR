@@ -301,7 +301,7 @@ local function partOf(one, wave)
   return { from = from, to = to, loopFrom = math.max(from, math.min(part.loopFrom, to)) }
 end
 
--- The chance of each file, the main sound's first, which has what the others leave: together 1 (DESIGN 11.12).
+-- The chance of each file, the main sound's first, which has what the others leave: together 1 (DESIGN 10.2).
 ---@param one onlr.editor.Sound
 ---@return number[] shares
 local function sharesOf(one)
@@ -413,10 +413,9 @@ function Wave:view(surface)
   self.one = one
   self.panel.title = one and one.sound ~= "" and "Wave: " .. nameOf(one.sound) or "Wave"
   if not one then
-    local file, path = drawn.chosen(drawn.SOUNDS)
+    local file, path = drawn.chosen(drawn.SOUND)
     return ui.column({ id = "root", grow = 1, padding = 8 }, {
-      drawn.nothing(self.panel, drawn.SOUNDS, file, path, { choose = "Choose a sound in Sounds.", lacks = "has no sound.", add = "Add a sound",
-        several = "Choose a component that plays a sound" }),
+      drawn.nothing(drawn.SOUND, file, path, { choose = "Choose a sound in Sounds.", lacks = "has no sound.", add = "Add a sound" }),
     })
   elseif one.sound == "" then
     return ui.column({ id = "root", grow = 1, padding = 8 }, { fields.empty(("%s has no sound file. Choose one in the inspector."):format(one.node.name ~= "" and one.node.name or "The node")) })
@@ -856,21 +855,13 @@ function Mixer:nothing()
   if project.folder() == "" then
     return fields.noProject()
   end
-  local top, typeName = sound.topFile(), nil
-  for _, name in ipairs(project.typeNames()) do
-    if (project.typeInfo(name) or {}).mixer then
-      typeName = name
-      break
-    end
-  end
-  if not typeName then
-    return fields.empty("The volumes of kinds of sound, such as music and effects, come with the audio package. Add it in Packages.")
-  elseif not top then
+  local top = sound.topFile()
+  if not top then
     return fields.empty("A mixer sets the volumes of kinds of sound, such as music and effects. It belongs on the top node, which stays from level to level. Choose one in Project settings.")
   end
   return fields.empty("A mixer sets the volumes of kinds of sound, such as music and effects.", {
-    label = "Add a mixer", id = "addMixer", tooltip = ("Add %s to the top node, in %s"):format(typeName, top), onClick = function()
-      sound.addMixer(top, typeName)
+    label = "Add a mixer", id = "addMixer", tooltip = ("Add %s to the top node, in %s"):format(drawn.MIXER, top), onClick = function()
+      sound.addMixer(top)
     end,
   })
 end
@@ -897,7 +888,7 @@ function Mixer:channel(channel)
     onMenu = kind and function()
       self.panel:openMenu({ { label = "Remove kind", onClick = function()
         if self.mixer.running then
-          changes.removeItem(self.mixer.running, self.mixer.type, { "kinds", kind })
+          changes.removeItem(self.mixer.running, drawn.MIXER, { "kinds", kind })
         else
           local kinds = format.copy(self.mixer.values.kinds)
           table.remove(kinds, kind)

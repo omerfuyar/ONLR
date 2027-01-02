@@ -38,10 +38,6 @@ end
 ---@field node onlr.Node
 ---@field description? string short summary shown in the inspector heading tooltip (DESIGN 6.2)
 ---@field editorIcon? string the icon that the node view shows for its node when the node has nothing to see, such as "onlr.sound" (DESIGN 6.5)
----@field editorStates? boolean true for a state machine, whose states and events the editor's States workspace draws and edits (DESIGN 6.5)
----@field editorAnimations? boolean true for animations of a sheet's frames, which the editor's Animation workspace draws and edits (DESIGN 6.5)
----@field editorSounds? boolean true for a sound at its node, which the editor's Sound workspace lists, draws and plays (DESIGN 6.5)
----@field editorMixer? boolean true for the volumes of the game's kinds of sound, which the Sound workspace's mixer sets (DESIGN 6.5)
 ---@field editorHolds? boolean|string true for a type that arranges the nodes under its own, such as a row of buttons, so what is dropped on its node in the editor goes under it, or the name of its choice property that says "row" or "column", so the editor knows which; false for one that is whole by itself, such as a button, so what is added to it goes beside it (DESIGN 6.5)
 ---@field editorSets? {[1]: string, [2]: string, when?: table<string, any>}[] the properties of other types on its node that its components set while they run, such as a shape's width, which the editor shows as they set them and does not let change (DESIGN 6.5)
 ---@field needs? (string|string[]|{[1]: string|string[], where?: "node"|"above"|"tree", when?: table<string, any>})[] the types that its components need on their node, on their node or above it, or somewhere in the tree (DESIGN 6.6)
@@ -70,10 +66,6 @@ end
 ---@field file string the type's file
 ---@field description string? short summary shown in the inspector heading tooltip (DESIGN 6.2)
 ---@field icon string? the icon that its editorIcon names for the node view (DESIGN 6.5)
----@field states true? whether its editorStates says that it is a state machine (DESIGN 6.5)
----@field animations true? whether its editorAnimations says that it plays the frames of a sheet (DESIGN 6.5)
----@field sounds true? whether its editorSounds says that it plays a sound (DESIGN 6.5)
----@field mixer true? whether its editorMixer says that it holds the volumes of the kinds of sound (DESIGN 6.5)
 ---@field holds boolean|string? what its editorHolds says: whether its node takes what is put on it in the editor; nil for a type that says nothing
 ---@field sets {type: string, property: string, when: table<string, any>?}[]? what its editorSets says that its components set of others (DESIGN 6.5)
 ---@field properties {name: string, decl: onlr.Declaration}[] in the order its file declares them
@@ -84,8 +76,7 @@ end
 ---@field walkedVersion integer?
 
 -- Names that a property cannot have, since a component or its type has them (DESIGN 6.2).
-local RESERVED = { enabled = true, node = true, description = true, editorIcon = true, editorStates = true, editorAnimations = true, editorSounds = true,
-  editorMixer = true, editorHolds = true, editorSets = true,
+local RESERVED = { enabled = true, node = true, description = true, editorIcon = true, editorHolds = true, editorSets = true,
   needs = true, conflicts = true, isEnabled = true, setEnabled = true }
 
 -- Names that the engine calls: a property's default would stand where the engine looks for a function (DESIGN 6.2, 6.3).
@@ -112,61 +103,6 @@ end
 local KEYWORDS = {}
 for word in ([[and break do else elseif end false for function goto if in local nil not or repeat return then true until while]]):gmatch("%a+") do
   KEYWORDS[word] = true
-end
-
--- Why a type cannot be a state machine that the States workspace draws, or nil when it can: what the workspace edits and what it asks of
--- the running game (DESIGN 6.5, 13.13).
-local function refusesStates(t, properties)
-  local kinds = {}
-  for _, p in ipairs(properties) do
-    kinds[p.name] = p.decl
-  end
-  local item = kinds.events and kinds.events.item
-  local fields = item and item.fields or {}
-  if not (kinds.initial and kinds.initial.kind == "string") then
-    return "the property initial, a string"
-  elseif not (fields.name and fields.name.kind == "string" and fields.from and fields.from.kind == "string" and fields.to and fields.to.kind == "string") then
-    return "the property events, a list of groups with the strings name, from and to"
-  end
-  for _, name in ipairs({ "getState", "getLastChange", "can", "fire" }) do
-    if type(t[name]) ~= "function" then
-      return "the function " .. name
-    end
-  end
-end
-
--- Whether a declaration's fields are there, each of its kind: kinds has each's, and a "number" may be an integer too.
-local function hasFields(fields, kinds)
-  for name, kind in pairs(kinds) do
-    local field = fields and fields[name]
-    if not field or not (field.kind == kind or kind == "number" and field.kind == "integer") then
-      return false
-    end
-  end
-  return true
-end
-
--- Why a type cannot be one whose animations the Animation workspace draws, or nil when it can: what the workspace edits (DESIGN 6.5, 13.14).
-local function refusesAnimations(t, properties)
-  local kinds = {}
-  for _, p in ipairs(properties) do
-    kinds[p.name] = p.decl
-  end
-  local fields = kinds.animations and kinds.animations.item and kinds.animations.item.fields
-  local runs = fields and fields.frames and fields.frames.item and fields.frames.item.fields
-  local sprite = false
-  for _, need in ipairs(type(t.needs) == "table" and t.needs or {}) do
-    sprite = sprite or need == "onlr.sprite"
-  end
-  if not sprite then
-    return "onlr.sprite in its needs, whose image is the sheet"
-  elseif not hasFields(kinds.grid and kinds.grid.fields, { frameWidth = "number", frameHeight = "number", left = "number", top = "number", border = "number" }) then
-    return "the property grid, a group with the numbers frameWidth, frameHeight, left, top and border"
-  elseif not hasFields(fields, { name = "string", loop = "bool" }) or not hasFields(runs, { columns = "string", rows = "string", duration = "number", mark = "string" }) then
-    return "the property animations, a list of groups with name, loop and frames, a list of groups with columns, rows, duration and mark"
-  elseif not hasFields(kinds, { first = "string" }) then
-    return "the property first, a string"
-  end
 end
 
 -- What a type's editorSets says, as the editor gets it (DESIGN 6.5); nil for a type without it.
@@ -197,56 +133,6 @@ local function setsOf(t, file)
   end
   return out
 end
-
--- Why a type cannot be a sound of the Sound workspace, or nil when it can: what the workspace edits, and what it asks of a sound that it plays
--- and of the running game's (DESIGN 6.5, 13.17).
-local function refusesSounds(t, properties)
-  local kinds = {}
-  for _, p in ipairs(properties) do
-    kinds[p.name] = p.decl
-  end
-  local variation = kinds.variation and kinds.variation.fields
-  if not hasFields(kinds, { sound = "sound", kind = "string", volume = "number", looping = "bool" }) then
-    return "the properties sound, kind, a string, volume, a number, and looping, a bool"
-  elseif not hasFields(kinds.part and kinds.part.fields, { from = "number", to = "number", loopFrom = "number" }) then
-    return "the property part, a group with the numbers from, to and loopFrom"
-  elseif not hasFields(variation, { more = "list", order = "choice" }) or not hasFields(variation.more.item.fields, { sound = "sound", chance = "number" }) then
-    return "the property variation, a group with the choice order and the list more, whose items are groups with a sound and the number chance"
-  end
-  for _, name in ipairs({ "load", "update", "play", "stop", "seek", "getPlaying" }) do
-    if type(t[name]) ~= "function" then
-      return "the function " .. name
-    end
-  end
-end
-
--- Why a type cannot hold the volumes that the Sound workspace's mixer sets, or nil when it can.
-local function refusesMixer(t, properties)
-  local kinds = {}
-  for _, p in ipairs(properties) do
-    kinds[p.name] = p.decl
-  end
-  local item = kinds.kinds and kinds.kinds.item
-  if not hasFields(kinds, { master = "number" }) then
-    return "the property master, a number"
-  elseif not hasFields(item and item.fields, { name = "string", volume = "number", single = "bool" }) then
-    return "the property kinds, a list of groups with the string name, the number volume and the bool single"
-  end
-  for _, name in ipairs({ "enable", "update", "disable" }) do
-    if type(t[name]) ~= "function" then
-      return "the function " .. name
-    end
-  end
-end
-
--- What a type says for a workspace of the editor's that draws its values (DESIGN 6.5): the name that says it, what it is true for, the
--- field of the type's info, and what refuses a type that lacks what the workspace needs.
-local EDITORS = {
-  { name = "editorStates", what = "a state machine", info = "states", refuses = refusesStates },
-  { name = "editorAnimations", what = "animations of a sheet's frames", info = "animations", refuses = refusesAnimations },
-  { name = "editorSounds", what = "a sound", info = "sounds", refuses = refusesSounds },
-  { name = "editorMixer", what = "the volumes of kinds of sound", info = "mixer", refuses = refusesMixer },
-}
 
 ---Whether a text is a name in Lua, as each part of a type's name must be (DESIGN 6.1).
 ---@param text string
@@ -612,13 +498,6 @@ function component.read(name, file, t)
     name = name, table = t, file = file, description = (desc ~= "" and desc or nil), icon = (icon ~= "" and icon or nil), holds = holds,
     sets = setsOf(t, file), properties = {}, needs = {}, conflicts = {}, meta = { __index = t },
   }
-  for _, editor in ipairs(EDITORS) do
-    local says = rawget(t, editor.name)
-    if says ~= nil and type(says) ~= "boolean" then
-      error(("%s: %s is true for %s, or left out"):format(file, editor.name, editor.what), 0)
-    end
-    info[editor.info] = says or nil
-  end
   for key, value in pairs(t) do
     if property.isDeclaration(value) then
       local why = refused(key)
@@ -635,12 +514,6 @@ function component.read(name, file, t)
     local why = property.refusesBeside(p.decl, t, "type")
     if why then
       error(("%s: the property %s %s"):format(file, p.name, why), 0)
-    end
-  end
-  for _, editor in ipairs(EDITORS) do
-    local lacks = info[editor.info] and editor.refuses(t, info.properties)
-    if lacks then
-      error(("%s: a type with %s needs %s"):format(file, editor.name, lacks), 0)
     end
   end
   loading[name] = true

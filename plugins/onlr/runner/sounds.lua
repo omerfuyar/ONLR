@@ -18,13 +18,13 @@ local STEP = 1 / 20
 -- reads, in seconds, and the bytes that the decoder gives at once.
 local LEAST, MOST, BARS, READ, BYTES = 100, 8000, 2000, 0.006, 16384
 
----What sounds of some nodes: of each component of a type with editorSounds, what its getPlaying says, with its kind.
+---What sounds of some nodes: of each onlr.audio.source, what its getPlaying says, with its kind.
 ---@param records onlr.Record[]
 ---@param out table[]
 local function addPlaying(records, out)
   for _, r in ipairs(records) do
-    local c = r.component --[[@as audio.source]]
-    if r.type.sounds then
+    local c = r.component --[[@as onlr.audio.source]]
+    if r.type.name == "onlr.audio.source" then
       for _, one in ipairs(c:getPlaying()) do
         out[#out + 1] = { kind = c.kind, file = one.file, at = one.at, volume = one.volume }
       end
@@ -41,7 +41,7 @@ function sounds.ofGame(top)
   local function walk(node)
     addPlaying(node._records, playing)
     for _, r in ipairs(node._records) do
-      if r.type.mixer and r.enabled and not mixer then
+      if r.type.name == "onlr.audio.mixer" and r.enabled and not mixer then
         mixer = node
       end
     end
@@ -68,25 +68,18 @@ local mixerText ---@type string? the node file of the mixer that the editor sent
 local told = 0
 local stepped ---@type number?
 
--- Makes a node of a node file's text, and finds its component of a type that says so.
+-- Makes the node of a node file's text, which has one component.
 ---@param name string
 ---@param text string
----@param says "sounds"|"mixer"
 ---@return onlr.runner.Heard
-local function make(name, text, says)
+local function make(name, text)
   name = "?sound/" .. name
   data.texts[name] = text
   data.forget(name)
   local root = build.file(name, true)
   data.texts[name] = nil
   data.forget(name)
-  for _, r in ipairs(root._records) do
-    if r.type[says] then
-      return { root = root, component = r.component }
-    end
-  end
-  life.finish(root, data)
-  error("the node has no such component", 0)
+  return { root = root, component = root._records[1].component }
 end
 
 local function endMixer()
@@ -102,7 +95,7 @@ end
 local function startMixer()
   love.audio.setVolume(1)
   if mixerText then
-    local ok, made = pcall(make, "mixer", mixerText, "mixer")
+    local ok, made = pcall(make, "mixer", mixerText)
     if ok then
       mixer = made
       ok, made = pcall(made.component.enable, made.component)
@@ -158,7 +151,7 @@ function sounds.hear(message)
       startMixer()
     end
     local ok, why = pcall(function()
-      heard[key] = make(key, message.text, "sounds")
+      heard[key] = make(key, message.text)
     end)
     if ok then
       ok, why = pcall(function()

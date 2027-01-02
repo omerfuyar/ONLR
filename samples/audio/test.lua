@@ -1,4 +1,4 @@
--- Checks the audio package (DESIGN 11.12): a source of music streams and loops from its start; a source plays when a script asks,
+-- Checks the components of sound (DESIGN 10.2): a source of music streams and loops from its start; a source plays when a script asks,
 -- and its node is told when it ends; playNew plays copies over each other; a sound with a place follows its node, and
 -- one without plays at the listener; a script's changes reach LÖVE; a node turned off pauses its sounds; the listener
 -- hears from its node, or from its camera's point; a stereo sound cannot have a place; and a script may stream a sound. The
@@ -19,7 +19,7 @@ check.run(function()
   check.frames(1)
 
   -- Music: a source that streams, loops and plays from its start.
-  local song = assert(tree.find("Song")).components.audio.source
+  local song = assert(tree.find("Song")).components.onlr.audio.source
   local track = assert(song:get())
   check.equal(track:getType(), "stream", "music streams")
   check.equal(track:isLooping(), true, "and loops")
@@ -28,7 +28,7 @@ check.run(function()
 
   -- A source: decoded whole, silent until a script plays it, and its node told when it ends.
   local beepNode = assert(tree.find("Beep"))
-  local beep = beepNode.components.audio.source
+  local beep = beepNode.components.onlr.audio.source
   check.equal(assert(beep:get()):getType(), "static", "a source is decoded whole")
   check.equal(beep:isPlaying(), false, "without autoPlay it waits")
   check.equal(beep:get():isRelative(), true, "a mono sound without a place plays at the listener")
@@ -62,7 +62,7 @@ check.run(function()
 
   -- A sound with a place: at its node in the world, following it.
   local humNode = assert(tree.find("Hum"))
-  local hum = assert(humNode.components.audio.source:get())
+  local hum = assert(humNode.components.onlr.audio.source:get())
   local humLength = hum:getDuration()
   check.equal(hum:isRelative(), false, "a sound with a place is in the world")
   local x, y = hum:getPosition()
@@ -88,7 +88,7 @@ check.run(function()
   check.equal(song:isPlaying(), true, "and it plays on when resumed")
 
   -- A fade curve: the sound's volume over the distance to the listener, from reference to max, in place of OpenAL's model.
-  local humSource = humNode.components.audio.source
+  local humSource = humNode.components.onlr.audio.source
   humSource.place.falloff = "curve"
   humSource.place.fade[1].blend = "steps"
   humSource.place.fade[1].y, humSource.place.fade[2].y = 0.5, 0
@@ -122,25 +122,25 @@ check.run(function()
   check.equal({ lx, ly }, { 290, 70 }, "on a camera's node, it hears from the camera's point")
   view.posX = 0
   check.fails(function()
-    tree.newNode("More ears"):addComponent("audio.listener")
+    tree.newNode("More ears"):addComponent("onlr.audio.listener")
   end, "a game has one listener", "a second listener is an error")
 
   -- A stereo sound has no place in the world.
   check.fails(function()
-    tree.newNode("Wide"):addComponent("audio.source", { sound = "sounds/wide.wav", place = { positional = true } })
+    tree.newNode("Wide"):addComponent("onlr.audio.source", { sound = "sounds/wide.wav", place = { positional = true } })
   end, "has one channel", "a stereo sound with a place is an error")
-  local wide = tree.newNode("Wide too"):addComponent("audio.source", { sound = "sounds/wide.wav" })
+  local wide = tree.newNode("Wide too"):addComponent("onlr.audio.source", { sound = "sounds/wide.wav" })
   wide:play()
   check.equal(wide:isPlaying(), true, "and plays without one")
   wide:stop()
 
   -- A script gives a sound as a path, or with stream.
-  local streamed = tree.newNode("Streamed"):addComponent("audio.source", { sound = { path = "sounds/beep.wav", stream = true } })
+  local streamed = tree.newNode("Streamed"):addComponent("onlr.audio.source", { sound = { path = "sounds/beep.wav", stream = true } })
   check.equal(assert(streamed:get()):getType(), "stream", "a script's sound with stream streams")
   check.equal(wide:get():getType(), "static", "and a path alone is decoded whole")
 
   -- The mixer: its master volume is LÖVE's, and its kinds' volumes reach their sounds, and their copies, in the next frame.
-  local mixer = assert(tree.find("Mixer")).components.audio.mixer
+  local mixer = assert(tree.find("Mixer")).components.onlr.audio.mixer
   near(love.audio.getVolume(), 0.5, "the master volume")
   mixer.master = 0.8
   check.frames(1)
@@ -163,23 +163,23 @@ check.run(function()
   beep.kind = "voice"
   check.fails(function()
     beep:update()
-  end, "audio.source on Beep: the audio.mixer on Mixer has no kind voice", "a source of a kind that the mixer lacks")
+  end, "onlr.audio.source on Beep: the onlr.audio.mixer on Mixer has no kind voice", "a source of a kind that the mixer lacks")
   beep.kind = "effects"
   check.fails(function()
-    tree.newNode("More mixing"):addComponent("audio.mixer")
+    tree.newNode("More mixing"):addComponent("onlr.audio.mixer")
   end, "a game has one mixer", "a second mixer is an error")
   mixer:setEnabled(false)
   check.frames(1)
   near(track:getVolume(), 0.4, "without a mixer, a sound plays at its own volume")
   near(love.audio.getVolume(), 1, "and LÖVE's master volume is whole")
   check.fails(function()
-    tree.newNode("Twice"):addComponent("audio.mixer", { kinds = { { name = "a", volume = 1 }, { name = "a", volume = 1 } } })
+    tree.newNode("Twice"):addComponent("onlr.audio.mixer", { kinds = { { name = "a", volume = 1 }, { name = "a", volume = 1 } } })
   end, "two kinds are named a", "two kinds of one name")
   mixer:setEnabled(true)
 
   -- A part of a file, cut out of the decoded one: its length, and where it ends.
   local function newSource(values)
-    return tree.newNode("Made"):addComponent("audio.source", values)
+    return tree.newNode("Made"):addComponent("onlr.audio.source", values)
   end
   local cut = newSource({ sound = "sounds/hum.wav", part = { from = 0.1, to = 0.3 } })
   near(cut:getDuration(), 0.2, "a part has its own length")

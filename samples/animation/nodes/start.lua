@@ -1,4 +1,4 @@
--- The anim8 package's sample: three balls of one sprite sheet. The first rolls, as its first animation does; the second
+-- The sample of onlr.animation: three balls of one sprite sheet. The first rolls, as its first animation does; the second
 -- starts with a jump, named by first, which plays once and stops on its last frame; the third walks the end of the first
 -- row, then the start of the second, whose frames show longer.
 ---@type onlr.NodeFile
@@ -13,7 +13,7 @@ return {
       posX = 40,
       posY = 60,
       components = {
-        anim8 = {
+        onlr = {
           animation = {
             animations = {
               {
@@ -41,8 +41,6 @@ return {
             },
             grid = { frameHeight = 16, frameWidth = 16 },
           },
-        },
-        onlr = {
           sprite = {
             image = "images/sheet.png",
             origin = {
@@ -60,7 +58,7 @@ return {
       posX = 80,
       posY = 60,
       components = {
-        anim8 = {
+        onlr = {
           animation = {
             animations = {
               {
@@ -89,8 +87,6 @@ return {
             first = "jump",
             grid = { frameHeight = 16, frameWidth = 16 },
           },
-        },
-        onlr = {
           sprite = {
             image = "images/sheet.png",
             origin = {
@@ -108,7 +104,7 @@ return {
       posX = 120,
       posY = 60,
       components = {
-        anim8 = {
+        onlr = {
           animation = {
             animations = {
               {
@@ -130,8 +126,6 @@ return {
             },
             grid = { frameHeight = 16, frameWidth = 16 },
           },
-        },
-        onlr = {
           sprite = {
             image = "images/sheet.png",
             origin = {

@@ -14,7 +14,7 @@ return {
     -- ONLR's packages, which the editor reads to offer a newer one (DESIGN 11.2): each has its own version, and one that wraps a library,
     -- which its library/ holds, or ports a library's shaders, as moonshine's effects, names the library's version, source and licence
     -- in library; the engine wraps none
-    for _, name in ipairs({ "anim8", "astar", "audio", "baton", "binser", "bump", "flux", "moonshine", "onlr", "particles", "physics", "shadows", "smiti18n", "statemachine", "suit", "tick" }) do
+    for _, name in ipairs({ "astar", "baton", "binser", "bump", "flux", "moonshine", "onlr", "particles", "physics", "shadows", "smiti18n", "suit", "tick" }) do
       local text = read("../../../../packages/" .. name .. "/manifest.lua")
       local chunk = load(text, name, "t", {})
       local ok, manifest = pcall(assert(chunk, name .. "'s manifest loads"))

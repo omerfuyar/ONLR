@@ -1,5 +1,5 @@
 -- The States panel (DESIGN 13.13): the state machine of the chosen node, drawn with ui's board, a box for each state and an arrow for each
--- event (OpenECS-std DESIGN 5, Boards). A machine is a component of a type that declares editorStates (DESIGN 6.5), and the diagram changes its
+-- event (OpenECS-std DESIGN 5, Boards). A machine is an onlr.states (DESIGN 10.4), and the diagram changes its
 -- values as the inspector does, so each change is one of the project's history. While the game plays, the state that the running machine is in
 -- is lit, and a click on an arrow fires its event. The states and the arrows as data are in statesmodel.lua.
 
@@ -78,17 +78,13 @@ function States:follow()
   end
 end
 
--- The machine that it shows, with its node and its type; nil when the node has none.
+-- The machine that it shows, with its node; nil when the node has none.
 ---@return onlr.editor.Machine? machine
 ---@return onlr.editor.Node? node
----@return string? typeName
 function States:machine()
   local node = drawn.nodeAt(self.file, self.path)
-  local typeName, info = drawn.componentOf(node, drawn.STATES)
-  if not (node and typeName) then
-    return nil, node
-  end
-  return model.read(node.components[typeName].values, info), node, typeName
+  local component, info = drawn.componentOf(node, drawn.STATES)
+  return component and model.read(component.values, info) or nil, node
 end
 
 -- The running machine that is made of the shown one, or nil.
@@ -104,8 +100,8 @@ end
 ---@param merge string? a key that joins changes, as of a new state and its name
 ---@return boolean
 function States:change(label, change, merge)
-  local machine, node, typeName = self:machine()
-  if not (machine and node and typeName) then
+  local machine, node = self:machine()
+  if not (machine and node) then
     return false
   end
   local before, values = self:machine(), {}
@@ -113,13 +109,13 @@ function States:change(label, change, merge)
   for _, name in ipairs({ "initial", "events", "places" }) do
     if not format.same(machine[name], assert(before)[name]) then
       values[name] = machine[name]
-      if rows.hasLockedAtOrInside(self.file, { self.path }, typeName .. "." .. name) then
+      if rows.hasLockedAtOrInside(self.file, { self.path }, drawn.STATES .. "." .. name) then
         console.add(("%s of %s is locked in the inspector, so the diagram does not change."):format(format.words(name), node.name), "warn", nil, "onlr")
         return false
       end
     end
   end
-  return next(values) ~= nil and project.setValues(self.file, { self.path }, typeName, values, label, merge)
+  return next(values) ~= nil and project.setValues(self.file, { self.path }, drawn.STATES, values, label, merge)
 end
 
 -- States
@@ -513,18 +509,18 @@ end
 function States:view(surface)
   self.scale = surface.scale
   self:ask()
-  local machine, node, typeName = self:machine()
+  local machine, node = self:machine()
   self.panel.title = node and machine and ("States: " .. node.name) or "States"
   if not machine or not node then
     self.arrowIds, self.stateIds = {}, {}
     return ui.column({ id = "root", grow = 1, padding = 8 }, {
-      drawn.nothing(self.panel, drawn.STATES, self.file, self.path, { choose = "Choose a node with a state machine in the hierarchy.",
-        lacks = "has no state machine.", add = "Add a state machine", several = "Choose a component that is a state machine" }),
+      drawn.nothing(drawn.STATES, self.file, self.path, { choose = "Choose a node with a state machine in the hierarchy.",
+        lacks = "has no state machine.", add = "Add a state machine" }),
     })
   end
   local states, arrows, loose = model.states(machine), model.arrows(machine)
   -- the boxes that ONLR placed stay where they are as long as the panel shows the machine
-  local key = self.file .. "\0" .. self.path .. "\0" .. typeName
+  local key = self.file .. "\0" .. self.path
   self.placed = model.places(machine, states, arrows, self.placedOf == key and self.placed or nil)
   self.placedOf = key
   local running = self:running()

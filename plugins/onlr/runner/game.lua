@@ -453,7 +453,7 @@ function handlers.set(message)
   end
 end
 
--- The state machine that the States workspace shows (DESIGN 12.6, 13.13), a component of a type that declares editorStates (6.5): the
+-- The state machine that the States workspace shows (DESIGN 12.6, 13.13), an onlr.states: the
 -- message that asked for it, the running node that holds it, and what was sent of it last.
 local askedMachine, machineNode, sentMachine ---@type table?, table?, string?
 local machineTime = 0
@@ -463,21 +463,9 @@ function handlers.machine(message)
   machineNode, sentMachine, machineTime = nil, nil, 0
 end
 
----What a type with editorStates has, as component.lua checked it.
----@class onlr.runner.Machine : onlr.Component
----@field getState fun(self: table): string
----@field getLastChange fun(self: table): string?, string?, string?
----@field can fun(self: table, event: string): boolean
----@field fire fun(self: table, event: string): boolean
-
----@return onlr.runner.Machine?
----@return string? typeName
+---@return onlr.states?
 local function machineOf(node)
-  for _, r in ipairs(node._records) do
-    if r.type.states then
-      return r.component --[[@as onlr.runner.Machine]], r.type.name
-    end
-  end
+  return node.components.onlr.states
 end
 
 -- Whether a running node is made of the asked node of a node file, also through an instance of the file, by the node's own id there, or by
@@ -520,10 +508,10 @@ local function sendMachine()
   end
   local out = { type = "machine" }
   if node then
-    local machine, typeName = machineOf(node)
+    local machine = machineOf(node)
     ---@cast machine -nil
     local event, from, to = machine:getLastChange()
-    out.node, out.name, out.component = numberOf(node), node.name, typeName
+    out.node, out.name = numberOf(node), node.name
     out.file, out.path, out.same = node._from, node._path, madeOf(node, askedMachine)
     out.state, out.event, out.from, out.to = machine:getState(), event, from, to
   end

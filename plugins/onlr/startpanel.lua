@@ -45,7 +45,7 @@ function Start.create(panel)
   local packages = {}
   for _, entry in ipairs(project.packages()) do
     if entry.ours or entry.user then
-      packages[entry.name] = entry.group == "builtin"
+      packages[entry.name] = entry.group == "love"
     end
   end
   return setmetatable({
@@ -85,14 +85,14 @@ end
 
 function Start:newProject()
   local form = self.form
-  local groups = { builtin = {}, firstParty = {}, user = {} }
+  local groups = { love = {}, firstParty = {}, user = {} }
   local count, all = 0, 0
   for _, entry in ipairs(project.packages()) do
     local manifest = entry.ours or entry.user
     if manifest then
       all = all + 1
       if form.packages[entry.name] == nil then
-        form.packages[entry.name] = entry.group == "builtin"
+        form.packages[entry.name] = entry.group == "love"
       end
       count = count + (form.packages[entry.name] and 1 or 0)
       local desc = manifest.description or ""
@@ -132,7 +132,7 @@ function Start:newProject()
     ui.notice("info", "Each package increases export size; you can remove unused ones later in Packages."),
   }
   for _, spec in ipairs({
-    { key = "builtin", title = "Built-in (LÖVE)", list = groups.builtin },
+    { key = "love", title = "LÖVE's own", list = groups.love },
     { key = "firstParty", title = "First-party", list = groups.firstParty },
     { key = "user", title = "User's", list = groups.user },
   }) do
@@ -229,7 +229,7 @@ end
 -- what a test reads of the panel, which no session keeps (OpenECS DESIGN 4.1)
 function Start:testState()
   local ids = { "openSection", "new", "packages", "name", "location", "location:browse", "width", "height", "windowLink", "all", "none",
-    "create", "open", "recent1", "packages:builtin", "packages:firstParty", "packages:user" }
+    "create", "open", "recent1", "packages:love", "packages:firstParty", "packages:user" }
   for name in pairs(self.form.packages) do
     ids[#ids + 1] = "package:" .. name
   end

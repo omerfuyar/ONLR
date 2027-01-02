@@ -63,11 +63,11 @@ return {
     check(emptyScroll.height < 60, "unselected Packages details prompt is compact, not " .. tostring(emptyScroll.height))
     test.screenshot("packages-unselected.png")
     do
-      local tick = assert(state().rects["tick:audio"], "Packages panel lists audio")
+      local tick = assert(state().rects["tick:particles"], "Packages panel lists particles")
       local p = test.rect(packagesId)
       test.click(p.x + tick.x + tick.width + 40, p.y + tick.y + tick.height / 2)
       check(waitUntil(test, function()
-        return state().chosen == "audio" and state().rects.chosenScroll and state().rects.chosenScroll.height >= 200
+        return state().chosen == "particles" and state().rects.chosenScroll and state().rects.chosenScroll.height >= 200
       end), "choosing a package expands details scroll area")
       check(state().rects.packages.height < emptyList.height - 100, "list gives room to details only while a package is chosen")
       test.screenshot("packages-selected.png")

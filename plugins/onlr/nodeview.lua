@@ -26,7 +26,7 @@ local parts = require("parts")
 
 -- The graph panel's queries, which graph.lua gives as it loads, as it requires this file: the graph of a kind shown last, and the
 -- focused graph panel (DESIGN 13.9). Until then, there is none. diagrams are queries of the focused panel that draws a component's values:
--- states.lua gives the States panel's (13.13), and animationpanels.lua the Animation workspace's (13.14).
+-- statespanel.lua gives the States panel's (13.13), and animationpanels.lua the Animation workspace's (13.14).
 local graphs = {
   lastGraph = function(_) return nil end,
   focused = function() return nil end,

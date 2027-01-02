@@ -1,12 +1,12 @@
--- The component type audio.source: a sound of LÖVE's at its node. It plays, loops, and pauses when its node is turned off or paused, and may
+-- The component type onlr.audio.source: a sound of LÖVE's at its node. It plays, loops, and pauses when its node is turned off or paused, and may
 -- play from the node's place. Its sound is decoded whole when it loads, for short sounds such as a jump or a coin, or
 -- streamed as it plays, for music and other long sounds. It may play a part of its file, fade in and out, and sound different each time.
 local onlr = require("onlr")
-local mix = require("audio.mix")
-local Voice = require("audio.voice")
+local mix = require("onlr.library.audio.mix")
+local Voice = require("onlr.library.audio.voice")
 
 ---Audio player attached to a node.
----@class audio.source : onlr.Component
+---@class onlr.audio.source : onlr.Component
 ---@field sound love.Source?
 ---@field autoPlay boolean
 ---@field looping boolean
@@ -17,9 +17,9 @@ local Voice = require("audio.voice")
 ---@field part {from: number, to: number, loopFrom: number}
 ---@field variation {more: {sound: love.Source?, chance: number}[], order: "random"|"in turn", pitch: number, volume: number}
 ---@field place {positional: boolean, attenuation: {reference: number, max: number}, falloff: "model"|"curve", rolloff: number, fade: onlr.Curve}
----@field private voice audio.Voice? what play plays
----@field private voices audio.Voice[]? what playNew plays, until each ends
----@field private held audio.Voice[]? those that disable or nodePaused paused, which enable or nodeResumed plays on
+---@field private voice onlr.audio.Voice? what play plays
+---@field private voices onlr.audio.Voice[]? what playNew plays, until each ends
+---@field private held onlr.audio.Voice[]? those that disable or nodePaused paused, which enable or nodeResumed plays on
 ---@field private playing boolean? play was called and the sound has not ended or stopped since
 ---@field private started boolean? it has been enabled once, so autoPlay is done
 ---@field private turn integer? which of its sounds played last, for playing them in turn
@@ -29,7 +29,6 @@ local Source = {}
 
 Source.description = "Audio player attached to a node."
 Source.editorIcon = "onlr.sound"
-Source.editorSounds = true
 
 Source.sound = onlr.property.sound({
   description = "Sound file to play; enable Stream for long tracks like music",
@@ -38,7 +37,7 @@ Source.autoPlay = onlr.property.bool(false, { description = "Play automatically 
 Source.looping = onlr.property.bool(false, { description = "Loop the sound when it finishes" })
 Source.volume = onlr.property.number(1, { min = 0, max = 1, description = "Sound volume (0 = silent, 1 = full)" })
 Source.kind = onlr.property.string("", {
-  description = "Mixer category in audio.mixer (such as music); leave empty to use only this volume",
+  description = "Mixer category in onlr.audio.mixer (such as music); leave empty to use only this volume",
 })
 Source.pitch = onlr.property.number(1, { min = 0.01, description = "Playback speed and pitch multiplier (1 = normal, 2 = double)" })
 Source.fade = onlr.property.number(0, { min = 0, description = "Seconds to fade in when it plays and out when it stops" })
@@ -56,9 +55,9 @@ Source.variation = onlr.property.group({
   pitch = onlr.property.number(0, { min = 0, max = 0.99, description = "Changes the pitch a little each time (0.05 = up to 5% higher or lower)" }),
   volume = onlr.property.number(0, { min = 0, max = 1, description = "Makes it a little quieter each time (0.1 = up to 10%)" }),
 }, { description = "Makes the sound different each time it plays" })
----2D spatial audio settings relative to audio.listener (requires a mono audio file).
+---2D spatial audio settings relative to onlr.audio.listener (requires a mono audio file).
 Source.place = onlr.property.group({
-  positional = onlr.property.bool(false, { description = "Play in 2D space relative to audio.listener" }),
+  positional = onlr.property.bool(false, { description = "Play in 2D space relative to onlr.audio.listener" }),
   attenuation = onlr.property.group({
     reference = onlr.property.number(100, { min = 0, description = "Distance in pixels where volume starts fading" }),
     max = onlr.property.number(1000, { min = 0, description = "Distance in pixels where volume stops fading" }),
@@ -73,25 +72,25 @@ Source.place = onlr.property.group({
     description = "Volume curve over distance from reference (left) to max (right)",
     when = { positional = true, falloff = "curve" },
   }),
-}, { description = "2D spatial audio settings relative to audio.listener (requires a mono audio file)." })
+}, { description = "2D spatial audio settings relative to onlr.audio.listener (requires a mono audio file)." })
 
 -- The part of a sound that plays whole, as those of variation.more do.
 local WHOLE = { from = 0, to = 0, loopFrom = 0 }
 
 -- What the component is, for its errors.
----@param self audio.source
+---@param self onlr.audio.source
 ---@return string
 local function where(self)
-  return ("audio.source on %s"):format(self.node.name)
+  return ("onlr.audio.source on %s"):format(self.node.name)
 end
 
--- Whether its volume falls off by its fade curve, which it computes itself, in place of OpenAL's distance model (DESIGN 11.12).
+-- Whether its volume falls off by its fade curve, which it computes itself, in place of OpenAL's distance model (DESIGN 10.2).
 local function curved(self)
   return self.place.positional and self.place.falloff == "curve"
 end
 
 -- Its volume, times its kind's in the mixer that runs, and with a fade curve, times the curve's y at the distance to the listener.
----@param self audio.source
+---@param self onlr.audio.source
 local function volumeOf(self)
   local volume = self.volume
   if curved(self) then
@@ -101,16 +100,12 @@ local function volumeOf(self)
     local distance = math.sqrt((x - lx) ^ 2 + (y - ly) ^ 2)
     volume = volume * math.max(self.place.fade:at(max > reference and (distance - reference) / (max - reference) or (distance > reference and 1 or 0)), 0)
   end
-  local mixer = mix.mixer
-  if self.kind == "" or not mixer then
-    return volume
-  end
-  return volume * mixer:_volumeOf(self.kind, where(self))
+  return volume * mix.volumeOf(self.kind, where(self))
 end
 
 -- Gives a voice the properties that a script may change while it plays.
----@param self audio.source
----@param voice audio.Voice
+---@param self onlr.audio.source
+---@param voice onlr.audio.Voice
 ---@param volume number
 local function settle(self, voice, volume)
   local source = voice.source
@@ -135,8 +130,8 @@ local function settle(self, voice, volume)
 end
 
 -- Gives a voice its place, or none: a sound with a place must be mono.
----@param self audio.source
----@param voice audio.Voice
+---@param self onlr.audio.source
+---@param voice onlr.audio.Voice
 local function situate(self, voice)
   local source, positional = voice.source, self.place.positional
   if source:getChannelCount() > 1 then
@@ -153,11 +148,11 @@ local function situate(self, voice)
 end
 
 -- A voice of one of its sounds, with its place.
----@param self audio.source
+---@param self onlr.audio.source
 ---@param sound love.Source
 ---@param looping boolean
 ---@param own boolean? it may play the property's own source, and not a copy
----@return audio.Voice
+---@return onlr.audio.Voice
 local function voiceOf(self, sound, looping, own)
   local ok, voice = pcall(Voice.new, sound, sound == self.sound and self.part or WHOLE, looping, own)
   if not ok then
@@ -205,8 +200,8 @@ local function nextSound(self)
 end
 
 -- Starts a voice, with a pitch and a volume of its own, and fading in.
----@param self audio.source
----@param voice audio.Voice
+---@param self onlr.audio.source
+---@param voice onlr.audio.Voice
 ---@param fade number
 local function start(self, voice, fade)
   local vary = self.variation
@@ -218,7 +213,7 @@ local function start(self, voice, fade)
 end
 
 -- Stops a voice, or lets it fade out. One that is paused is not heard, so it stops at once.
----@param voice audio.Voice
+---@param voice onlr.audio.Voice
 ---@param fade number
 local function finish(voice, fade)
   if fade > 0 and voice:isPlaying() then
@@ -278,7 +273,7 @@ function Source:disable()
   hold(self)
 end
 
--- A node that setPaused pauses pauses its sounds too, and they play on when it is resumed (DESIGN 6.4, 11.12).
+-- A node that setPaused pauses pauses its sounds too, and they play on when it is resumed (DESIGN 6.4, 10.2).
 function Source:nodePaused()
   hold(self)
 end
@@ -292,7 +287,7 @@ function Source:destroy()
 end
 
 -- Moves a voice's fade on. One that is faded out stops.
----@param voice audio.Voice
+---@param voice onlr.audio.Voice
 ---@param dt number
 local function fadeOn(voice, dt)
   if voice.level == voice.goal or not voice:isPlaying() then
@@ -394,7 +389,7 @@ function Source:update(dt)
 end
 
 -- In the node view, for a chosen sound with a place, the circles where it starts to fade and where it fades no more. Its node shows the
--- editor's icon of a speaker, unless another component of it is seen there (DESIGN 11.12).
+-- editor's icon of a speaker, unless another component of it is seen there (DESIGN 10.2).
 function Source:drawMarks(chosen)
   if chosen and self.place.positional then
     love.graphics.setColor(1, 0.85, 0.4)

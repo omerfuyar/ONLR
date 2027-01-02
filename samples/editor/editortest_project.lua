@@ -329,20 +329,20 @@ local function newProjectTest(test, save, waitUntil)
   do
     local st = test.panel(id).test
     check(st.rects.openSection.y < st.rects.new.y, "Start puts Open above New project")
-    check(st.rects["packages:builtin"] == nil, "Start folds Packages by default")
+    check(st.rects["packages:love"] == nil, "Start folds Packages by default")
     check(st.rects.create.y + st.rects.create.height <= panel.height, "Start shows Create without scrolling when Packages is folded")
     -- expand Packages section by clicking its heading row
     local pkgRect = assert(st.rects.packages, "Start shows Packages section")
     test.click(panel.x + pkgRect.x + pkgRect.width / 2, panel.y + pkgRect.y + 12)
     check(waitUntil(function()
       local r = test.panel(id).test.rects
-      return r and r["package:audio"] ~= nil and r["packages:builtin"] ~= nil
+      return r and r["package:physics"] ~= nil and r["packages:love"] ~= nil
     end), "clicking Packages expands its sections")
     st = test.panel(id).test
-    check(st.rects["packages:builtin"] and st.rects["packages:firstParty"], "Start groups packages into sections")
-    check(st.rects["package:audio"].y == st.rects["package:particles"].y, "Start wraps package cards into rows")
-    check(st.packages.audio == true and st.packages.particles == true and st.packages.physics == true
-      and not st.packages.bump, "Start ticks built-in LÖVE packages by default")
+    check(st.rects["packages:love"] and st.rects["packages:firstParty"], "Start groups packages into sections")
+    check(st.rects["package:physics"].y == st.rects["package:particles"].y, "Start wraps package cards into rows")
+    check(st.packages.particles == true and st.packages.physics == true
+      and not st.packages.bump, "Start ticks the packages of LÖVE's own systems by default")
     test.click(at("windowLink"))
     test.click(at("width"))
     test.key("Ctrl+A")
@@ -438,7 +438,7 @@ local function newProjectTest(test, save, waitUntil)
   end
   do
     local pr = panelState().rects
-    check(pr["section:builtin"] and pr["section:firstParty"] and pr["packages:builtin"] and pr["packages:firstParty"],
+    check(pr["section:love"] and pr["section:firstParty"] and pr["packages:love"] and pr["packages:firstParty"],
       "Packages panel groups packages into Built-in (LÖVE) and First-party sections")
     check(pr["tick:push"] == nil, "push is the engine's, not a package")
   end

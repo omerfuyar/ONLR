@@ -10,8 +10,8 @@ return {
       name = "Guard",
       components = {
         guard = {},
-        statemachine = {
-          machine = {
+        onlr = {
+          states = {
             initial = "idle",
             events = {
               { name = "see", from = "idle, patrol", to = "chase" },

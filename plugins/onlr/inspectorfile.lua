@@ -18,6 +18,7 @@ local instanceChanges = require("changes")
 local rows = require("inspectorrows")
 local anchors = require("anchors")
 local setby = require("setby")
+local drawn = require("drawn")
 local scripttemplates = require("scripttemplates")
 
 local STYLES = ui.styles()
@@ -699,7 +700,7 @@ function inspectorfile.build(self, out)
     for _, node in ipairs(nodes) do
       for name in pairs(node.components[typeName].values) do
         -- where the States workspace's boxes stand is the diagram's own (DESIGN 13.13)
-        if not declared[name] and name ~= "enabled" and not (info and info.states and name == "places") then
+        if not declared[name] and name ~= "enabled" and not (typeName == drawn.STATES and name == "places") then
           extra[name] = true
         end
       end
@@ -737,23 +738,23 @@ function inspectorfile.build(self, out)
       headingControls[#headingControls + 1] = headerIcon(cid .. ":needs", "onlr.needs", needSeverity or "textDim", "Needs: " .. table.concat(needLines, ", "), needTargets)
     end
     -- a state machine opens in the States workspace, which draws it (DESIGN 13.13)
-    if info and info.states and #paths == 1 then
+    if typeName == drawn.STATES and #paths == 1 then
       headingControls[#headingControls + 1] = ui.button({ ui.icon("onlr.states") }, { id = cid .. ":states", slot = "heading",
         tooltip = "Show the states in the States workspace", onClick = function()
-          require("states").open(file, paths[1])
+          require("statespanel").open(file, paths[1])
         end })
     end
     -- and a sheet's animations in the Animation workspace (DESIGN 13.14)
-    if info and info.animations and #paths == 1 then
+    if typeName == drawn.ANIMATION and #paths == 1 then
       headingControls[#headingControls + 1] = ui.button({ ui.icon("onlr.animations") }, { id = cid .. ":openAnimations", slot = "heading",
         tooltip = "Show the frames in the Animation workspace", onClick = function()
           require("animationpanels").open(file, paths[1])
         end })
     end
     -- and a sound, or the volumes of the kinds of sound, in the Sound workspace (DESIGN 13.17)
-    if info and (info.sounds or info.mixer) and #paths == 1 then
+    if (typeName == drawn.SOUND or typeName == drawn.MIXER) and #paths == 1 then
       headingControls[#headingControls + 1] = ui.button({ ui.icon("onlr.sound") }, { id = cid .. ":openSound", slot = "heading",
-        tooltip = info.sounds and "Show the wave in the Sound workspace" or "Show the faders in the Sound workspace", onClick = function()
+        tooltip = typeName == drawn.SOUND and "Show the wave in the Sound workspace" or "Show the faders in the Sound workspace", onClick = function()
           require("soundpanels").open(file, paths[1])
         end })
     end

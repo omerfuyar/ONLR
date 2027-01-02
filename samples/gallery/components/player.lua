@@ -4,7 +4,7 @@ local onlr = require("onlr")
 ---@class player : onlr.Component
 local Player = {}
 
-Player.sound = onlr.property.component("audio.source", { description = "The sound that a click plays" })
+Player.sound = onlr.property.component("onlr.audio.source", { description = "The sound that a click plays" })
 Player.over = onlr.property.bool(true, { description = "Each click plays a new copy, over those that play" })
 
 function Player:clicked()

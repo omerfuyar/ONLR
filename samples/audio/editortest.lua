@@ -21,7 +21,7 @@ return {
       local file = assert(load(test.call("onlr.text", START), "start", "t", {}))()
       for _, child in ipairs(file.children) do
         if child.id == id then
-          return child.components.audio
+          return child.components.onlr.audio
         end
       end
     end
@@ -29,7 +29,7 @@ return {
       return test.call("onlr.previewReady")
     end, 60, "the preview is ready")
     test.waitUntil(function()
-      return test.call("onlr.typeInfo", "audio.source") ~= nil
+      return test.call("onlr.typeInfo", "onlr.audio.source") ~= nil
     end, 30, "the preview tells the type")
     test.call("ecs.workspace.switch8")
     test.wait(0.3)

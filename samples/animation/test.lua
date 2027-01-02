@@ -1,4 +1,4 @@
--- Checks the anim8 package (DESIGN 11.5): an animation sets its sprite's quad to each frame in turn, loops, plays
+-- Checks onlr.animation (DESIGN 10.3): an animation sets its sprite's quad to each frame in turn, loops, plays
 -- another on play, stops at the end of one that does not loop and tells its node, and plays a range backwards. Its runs
 -- of frames go on in another row, each for its own duration, and a script that changes the sprite's image or a property
 -- makes the animations again. Marks tell the node which frame came, also when a long frame of the game goes past several, and with Follow
@@ -18,16 +18,16 @@ end
 check.run(function()
   local tree = onlr.tree
   local roller, jumper = assert(tree.find("Roller")), assert(tree.find("Jumper"))
-  local animation = roller.components.anim8.animation
+  local animation = roller.components.onlr.animation
 
   -- Without first, the first of the list plays, from its first frame.
   check.equal(animation.current, "roll", "the first animation of the list plays")
   check.equal(select(1, frame(roller)), 1, "from the first frame")
   check.equal(select(2, frame(roller)), 1, "of the first row")
-  check.equal(#animation:get().frames, 4, "get() gives anim8's animation")
+  check.equal(animation:getFrame(), 1, "which getFrame counts from 1")
 
   -- first names the animation that plays first; 4-1 plays the row backwards, each frame for 0.2 seconds.
-  local other = jumper.components.anim8.animation
+  local other = jumper.components.onlr.animation
   check.equal(other.current, "jump", "first chooses the animation")
   check.equal(frame(jumper), 4, "4-1 starts at the fourth column")
 
@@ -50,6 +50,9 @@ check.run(function()
   check.equal(animation:isPlaying(), false, "and plays no more")
   check.equal(#roller.components.probe.ended, 1, "its node is told once")
   check.equal(roller.components.probe.ended[1], "jump", "with the animation's name")
+  animation:resume()
+  check.frames(2)
+  check.equal(#roller.components.probe.ended, 1, "and resume starts nothing that stopped at its end")
   animation:play("jump")
   check.equal(frame(roller), 1, "play starts one that stopped again")
   check.fails(function()
@@ -67,12 +70,23 @@ check.run(function()
   check.equal(frame(jumper), 1, "the jumper stopped on its last frame, the first column")
   check.equal(jumper.components.probe.ended[1], "jump", "and was told")
 
+  -- setFrame goes to a frame, which shows for its whole time.
+  animation:setFrame(4)
+  check.equal({ frame(roller) }, { 4, 1 }, "setFrame shows a frame at once")
+  check.equal(animation:getFrame(), 4, "which getFrame gives")
+  check.frames(5)
+  check.equal(frame(roller), 4, "for its time")
+  check.frames(2)
+  check.equal(frame(roller), 1, "and the animation goes on from it")
+  check.fails(function()
+    animation:setFrame(5)
+  end, "the animation roll has no frame 5", "a frame that the animation lacks")
+
   -- Runs: the walker shows the end of the first row for 0.1 seconds a frame, then the start of the second for 0.3.
   local walker = assert(tree.find("Walker"))
-  local walk = walker.components.anim8.animation
+  local walk = walker.components.onlr.animation
   walk:play("walk", true)
   check.equal({ frame(walker) }, { 3, 1 }, "the walk starts at its first run")
-  check.equal(#walk:get().frames, 4, "its runs make four frames")
   check.frames(7)
   check.equal({ frame(walker) }, { 4, 1 }, "the first run's next frame after 0.1 seconds")
   check.frames(6)
@@ -92,13 +106,23 @@ check.run(function()
   walk:play("spin")
   check.equal({ frame(walker) }, { 1, 2 }, "an animation that a script adds plays")
 
+  -- The grid starts at left and top, with spacing between two frames and none before the first.
+  walk.grid.left, walk.grid.top, walk.grid.spacing, walk.grid.frameWidth = 2, 1, 3, 10
+  walk.animations = { { name = "apart", loop = true, frames = { { columns = "2", rows = "1", duration = 0.1 } } } }
+  check.frames(1)
+  local quad = walker.components.onlr.sprite.quad
+  check.equal({ quad.x, quad.y, quad.width }, { 15, 1, 10 }, "the second frame is a frame and a space from the left")
+  walk.grid = { left = 0, top = 0, spacing = 0, frameWidth = 16, frameHeight = 16 }
+  walk.animations = { { name = "walk", loop = true, frames = { { columns = "3-4", rows = "1", duration = 0.1 } } } }
+  check.frames(1)
+
   -- A new image is cut again: one of 32 by 16 pixels has two frames in one row.
   local sprite = walker.components.onlr.sprite
   sprite.image = love.graphics.newImage(love.image.newImageData(32, 16))
   local err = check.fails(function()
     walk:play("spin")
-  end, "There is no frame for x=3, y=1", "a new image cuts the grid again, which lacks the third column")
-  check.ok(err and err:find("anim8.animation walk", 1, true), "the error names the animation")
+  end, "the image has frames up to column 2 and row 1, not columns 3-4, rows 1", "a new image cuts the grid again, which lacks the third column")
+  check.ok(err and err:find("onlr.animation on Walker, animation walk, frames 1", 1, true), "the error names the node, the animation and its frames")
   walk.animations = { { name = "small", loop = true, frames = { { columns = "2-1", rows = "1", duration = 0.1 } } } }
   check.frames(1)
   check.equal(walk.current, "small", "an animation that is gone gives way to the first")
@@ -117,7 +141,7 @@ check.run(function()
   walk.animations[2] = { name = "empty", loop = true, frames = { { columns = "", rows = "", duration = 0.1 } } }
   check.fails(function()
     walk:play("small")
-  end, "set columns and rows for frame 1", "empty columns/rows fails clearly instead of guessing 1-4")
+  end, "animation empty, frames 1: set its columns and rows", "empty columns/rows fails clearly instead of guessing 1-4")
   walk.animations = {
     { name = "walk", loop = true, frames = { { columns = "1", rows = "1", duration = 0.1, mark = "left" }, { columns = "2", rows = "1", duration = 0.1, mark = "right" } } },
     { name = "swing", loop = false, frames = { { columns = "1", rows = "1", duration = 0.1 }, { columns = "2-1", rows = "1", duration = 0.1, mark = "hit" } } },
