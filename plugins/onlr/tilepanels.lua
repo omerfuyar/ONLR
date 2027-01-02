@@ -241,16 +241,14 @@ ecs.panel.registerType(ui.panelType({
 
 -- The inspector's part
 
--- The properties that the packages read, which Add property offers first (DESIGN 11.7, 11.18).
+-- What Add property makes, after the properties that the project's packages read (DESIGN 11.2).
 -- Collision is edited in the Collision card above rather than duplicated as a collidable property.
-local SUGGESTED = {
-  { name = "cost", value = 1, label = "cost: a number", tooltip = "Movement cost multiplier for astar.finder" },
-}
 local KINDS = {
   { value = "", label = "A text" },
   { value = 0, label = "A number" },
   { value = false, label = "On or off" },
 }
+local KIND_WORDS = { string = "a text", number = "a number", boolean = "on or off" }
 
 -- A free name for a new property.
 local function freeName(props, base)
@@ -346,17 +344,19 @@ local function propertyRows(out, id, propsList, set)
       end }),
     })
   end
-  local choices, adds = {}, {}
-  for _, s in ipairs(SUGGESTED) do
-    if not all[s.name] then
-      choices[#choices + 1], adds[#choices + 1] = s.label, s
+  local choices, adds, tooltip = {}, {}, "Scripts can read any property of a tile"
+  for _, read in ipairs(project.declared("tileProperties")) do
+    local word = KIND_WORDS[type(read.value)]
+    if word and not all[read.name] then
+      choices[#choices + 1], adds[#choices + 1] = ("%s: %s"):format(read.name, word), read
+      tooltip = type(read.doc) == "string" and ("%s\n%s: %s"):format(tooltip, read.name, read.doc) or tooltip
     end
   end
   for _, k in ipairs(KINDS) do
     choices[#choices + 1], adds[#choices + 1] = k.label, { name = nil, value = k.value }
   end
   rows[#rows + 1] = ui.dropdown(0, choices, { id = id .. ":add", placeholder = "Add property", width = 200,
-    tooltip = "Pathfinding reads cost; scripts can read any tile property",
+    tooltip = tooltip,
     onChange = function(choice)
       local add = adds[choice]
       local newName = add.name or freeName(all, "property")
@@ -534,7 +534,7 @@ function part.inspect(out, inspector, path)
       or ("Custom (%d shapes)"):format(#customShapes)
   end
   local collisionRows = {
-    ui.property("Shape", { tooltip = "Collision shape for bump, physics, and pathfinding" }, {
+    ui.property("Shape", { tooltip = "The part of the tile that blocks bodies and paths" }, {
       ui.dropdown(collisionMixed and 0 or chosenPreset, presetLabels, {
         id = "tile:collision", placeholder = collisionPlaceholder, width = 0, grow = 1,
         tooltip = "Pick a collision shape preset (custom Tiled shapes stay until replaced)",

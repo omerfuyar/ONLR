@@ -9,6 +9,7 @@ local treeview = part("treeview")
 local shaderview = part("shaderview")
 local gamescreen = part("gamescreen")
 local sounds = part("sounds")
+local marks = part("marks")
 local ordered, mark, loadEditor = treeview.ordered, treeview.mark, treeview.loadEditor
 
 local onlr = require("onlr")
@@ -360,7 +361,12 @@ end
 -- Answers what a component type declares: its icon for the node view, its properties in their order, with whether a save keeps each, the
 -- types that it needs, and whether its components show something in the node view, and have bounds there (DESIGN 12.5).
 local function answer(name)
-  local ok, info = pcall(component.type, name)
+  local said ---@type onlr.Marks
+  local ok, info = pcall(function()
+    local read = component.type(name)
+    said = marks.of(read)
+    return read
+  end)
   if not ok then
     -- the graph and the block of an ira-script that cannot be built, which its panel marks (DESIGN 13.9)
     local path, block = graph.errorBlock(tostring(info))
@@ -377,9 +383,9 @@ local function answer(name)
     name = name,
     file = info.file,
     description = info.description,
-    icon = info.icon,
-    holds = info.holds,
-    sets = info.sets,
+    icon = said.icon,
+    holds = said.holds,
+    sets = said.sets,
     properties = properties,
     needs = info.needs,
     conflicts = info.conflicts,

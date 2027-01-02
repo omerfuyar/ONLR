@@ -218,6 +218,30 @@ return {
       return icons().al4rm0 and icons().al4rm0.icon == "onlr.timer"
     end, 6), "restoring editorIcon updates marker back")
 
+    -- a type may name an SVG file of the project, whose picture is drawn anew once the file changed; one that is not there gives the
+    -- usual picture. What is no icon's name is an error of the type, in the editor alone: its node shows on
+    local function named(icon, what)
+      check(waitUntil(test, function()
+        return icons().al4rm0 and icons().al4rm0.icon == icon
+      end, 6), what)
+    end
+    help.write("components/alarm.lua", 'return { editorIcon = "images/alarm.svg" }\n')
+    named("fileCode", "a picture that is not there")
+    help.write("images/alarm.svg", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M2 2h12v12H2z" fill="currentColor"/></svg>\n')
+    named("onlr.file.images/alarm.svg", "the SVG file's picture")
+    help.write("components/alarm.lua", "return { editorIcon = { 1 } }\n")
+    check(waitUntil(test, function()
+      local info = test.call("onlr.typeInfo", "alarm")
+      return info and tostring(info.error):find("editorIcon is an icon's name", 1, true) ~= nil
+    end, 6), "an icon that is no name is an error")
+    help.write("components/alarm.lua", 'return { editorHolds = "children" }\n')
+    check(waitUntil(test, function()
+      local info = test.call("onlr.typeInfo", "alarm")
+      return info and tostring(info.error):find("editorHolds is true for a type", 1, true) ~= nil
+    end, 6), "so is a mark that holds nothing true or false")
+    help.write("components/alarm.lua", 'return { editorIcon = "onlr.timer" }\n')
+    named("onlr.timer", "and the clock is back")
+
     -- the running game's nodes show the same, by the components that the game says they have
     test.click(view.x + 400, view.y + 400)
     test.call("onlr.playFile")

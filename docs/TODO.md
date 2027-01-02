@@ -93,11 +93,7 @@ Recommendations from reviews of what was merged since 2026-12-27, `af8af70` to `
 
 **What the parts know of each other** (DESIGN 0.1, rule 7, and 11.2), as the owner found on 2027-01-02
 
-- **P2 · The engine and the editor name two packages' tables of layers.** `packages/onlr/library/layers.lua:15` and `:145`, `packages/onlr/init.lua:45`, `plugins/onlr/projectlayers.lua:24`, `plugins/onlr/format.lua:18` `collisions`, of bump and physics, and `shadows`, of shadows, are fields that the engine knows by name, while anyone else's package calls `onlr.layers.register` for its own. Keep every table in one field of the manifest, such as `matrices = { collisions = { ... } }`, read by any name, and let these packages register theirs as others do. Size: M.
-- **P2 · The tile tools name packages.** `plugins/onlr/tilepanels.lua:247` and `:537` Add property offers `cost` as "Movement cost multiplier for astar.finder" in a project without astar too, and the collision shape's tooltip names bump and physics. Let a package's manifest list the properties of a tile that it reads, as it lists its `matrices`, and say what the shape is for without a package's name. Size: S.
 - **P2 · Parts of the sound and animation panels are OpenECS-std's.** `plugins/onlr/soundpanels.lua:484` and `animationpanels.lua:561` draw the same ruler of seconds twice; `soundpanels.lua:958` draws the faders and takes their drags; `picture.lua` moves and zooms a picture. None of them knows ONLR (DESIGN 13.1). OpenECS's TODO.md, Review, lists the elements; use them here once they are there. Size: M.
-- **P3 · The engine checks what only the editor reads.** `packages/onlr/library/component.lua:601` `editorIcon`, `editorHolds` and `editorSets` are checked as a type loads, in an exported game too. Let the engine keep the names that start with `editor` free, and the runner's files, which are the editor's, check what they say. Size: S.
-- **P3 · A package has no icon of its own.** `packages/tick/components/timers.lua:12` `editorIcon` names a picture of the editor's, such as `onlr.timer`, so a package knows the editor's names and can take only those. Let it name an SVG file of its package too, as a part's picture is (DESIGN 11.2). Size: S.
 
 **Engine and packages**
 

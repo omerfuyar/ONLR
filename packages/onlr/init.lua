@@ -34,15 +34,14 @@ onlr.gradient = require("onlr.library.gradient")
 onlr.slice = require("onlr.library.slice")
 -- save.snapshot() gives what the onlr.saved components keep, as a plain table, and save.restore(snapshot) puts it back (DESIGN 7.3)
 onlr.save = require("onlr.library.save")
--- layers reads manifest.lua's named layers and interaction matrices, such as collisions and shadows (DESIGN 3.2, 7.2)
+-- layers reads manifest.lua's named layers, and the matrices that say which of them meet (DESIGN 3.2, 7.2)
 onlr.layers = require("onlr.library.layers")
 
--- The fields of the manifest that are ONLR's own. Every other field is one of LÖVE's settings, under LÖVE's name, or a matrix of layers that a
--- script reads by its name (onlr.layers), which LÖVE does not know.
+-- The fields of the manifest that are ONLR's own. Every other field is one of LÖVE's settings, under LÖVE's name.
 local OWN = {
   format = true, name = true, id = true, gameVersion = true, loveVersion = true, startNode = true, topNode = true,
   window = true, defaultFilter = true, fixedRate = true, exclude = true, orientation = true, android = true,
-  packages = true, layers = true, collisions = true, shadows = true,
+  packages = true, layers = true, matrices = true,
 }
 
 -- The folder of the runner's files, when the editor started the game (DESIGN 12.1).

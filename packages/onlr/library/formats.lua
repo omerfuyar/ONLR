@@ -19,9 +19,9 @@
 ---@field defaultFilter? "linear"|"nearest" as love.graphics.setDefaultFilter; linear when left out
 ---@field fixedRate? number how many times a second fixedUpdate is called; 50 when left out
 ---@field packages? table<string, { version?: string, source?: string }> packages used by the project, by name, with version and source (restored when missing from packages/)
----@field layers? string[] up to 16 named layers for collisions and shadows; defaults to { "default" }
----@field collisions? table<string, table<string, boolean>> symmetric collision matrix between layers; omitted pairs collide (true)
----@field shadows? table<string, table<string, boolean>> directed shadow matrix (light layer -> caster layer); omitted pairs cast shadows (true)
+---@field layers? string[] up to 16 named layers, which say what meets what; defaults to { "default" }
+---@field matrices? table<string, table<string, table<string, boolean>>> which layers do not meet, in each matrix by its name, such as
+---collisions = { player = { ghost = false } }; layers that a matrix leaves out meet
 ---@field exclude? string[]
 
 ---A component's entry: its properties' values.
@@ -91,6 +91,7 @@
 ---@field library onlr.PackageLibrary? the library that the package wraps; a package of a system of LÖVE's own has none
 ---@field messages onlr.PackageMessage[]? the messages that its components send with node:send, which a graph's Event list offers
 ---@field matrices onlr.PackageMatrix[]? the project's tables of which layers meet that its components read, which Project settings shows as grids
+---@field tileProperties onlr.PackageTileProperty[]? the properties of a tile that its components read, which a tileset's Add property offers
 ---@field parts onlr.PackagePart[]? the ready nodes that the editor's Parts panel offers, such as a button (DESIGN 11.2, 13.16)
 
 ---A message that a package's components send to their node (DESIGN 6.8, 11.3).
@@ -99,14 +100,20 @@
 ---@field arguments string its arguments, as a Message block's are: "other: node, nx: number, ny: number"
 ---@field doc string? when it is sent, which the block's tooltip shows
 
----A table of the project's manifest that says for two layers whether they meet, which a package's components read with onlr.layers (DESIGN 7.2).
+---A matrix of the project's manifest, which says for two layers whether they meet, and which a package's components read with onlr.layers (DESIGN 7.2).
 ---@class (exact) onlr.PackageMatrix
----@field name string the manifest's field, such as "collisions"
+---@field name string its name under matrices in the project's manifest, such as "collisions"
 ---@field symmetric boolean? whether two layers meet both ways or not at all, as in collisions
 ---@field rows string? whose layer a row's is, such as "light", when the two ways differ
 ---@field columns string? whose layer a column's is, such as "shape"
 ---@field on string? what a pair that meets does, with %s for the row's layer and then for the column's: "%s and %s collide"
 ---@field off string? what a pair that does not meet does
+
+---A property that a tileset gives its tiles and a package's components read, such as what a step onto one costs (DESIGN 11.2, 11.7).
+---@class (exact) onlr.PackageTileProperty
+---@field name string such as "cost"
+---@field value string|number|boolean what a tile gets that is given it, which says its kind too
+---@field doc string? what it says of the tile, which the tooltip shows
 
 ---A ready node that the editor adds to a node file, as its own, such as a button: the Parts panel and Add part offer it (DESIGN 13.16).
 ---@class (exact) onlr.PackagePart

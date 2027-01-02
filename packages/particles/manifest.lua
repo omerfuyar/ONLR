@@ -1,4 +1,4 @@
--- The package's manifest. Data only: the editor reads it, and the game never loads it.
+-- The package's manifest. Data only, which the editor reads; a game reads its matrices alone (DESIGN 11.2).
 -- It wraps LÖVE's own particle systems, so it holds no library and names no source (DESIGN 11.2).
 ---@type onlr.Package
 return {

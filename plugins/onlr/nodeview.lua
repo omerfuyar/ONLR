@@ -975,13 +975,16 @@ ecs.event.subscribe("onlr.settings", function(_, setting)
   end
 end)
 
--- Component type changes (such as an updated editorIcon) invalidate cached markers and redraw open views (DESIGN 13.3).
-ecs.event.subscribe("onlr.types", function()
+-- Makes the nodes' icons of every open view again (DESIGN 13.3).
+local function renewMarkers()
   for _, view in pairs(views) do
     view.markers = nil
     view.panel:redraw()
   end
-end)
+end
+
+-- a type may name another icon now
+ecs.event.subscribe("onlr.types", renewMarkers)
 
 ecs.event.subscribe("onlr.disk", function(_, value)
   if value.kind == "code" then
@@ -989,6 +992,10 @@ ecs.event.subscribe("onlr.disk", function(_, value)
     runners.restartPreview()
   elseif value.kind == "asset" then
     runners.reload(value.path)
+    if value.path:find("%.svg$") then
+      viewicons.forgetPicture(value.path)
+      renewMarkers()
+    end
   elseif value.kind == "files" then
     -- the running game goes on, with its files as they are now (DESIGN 12.7)
     runners.swapFiles(value.paths)

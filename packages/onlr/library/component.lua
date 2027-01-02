@@ -37,7 +37,7 @@ end
 ---@class onlr.Component
 ---@field node onlr.Node
 ---@field description? string short summary shown in the inspector heading tooltip (DESIGN 6.2)
----@field editorIcon? string the icon that the node view shows for its node when the node has nothing to see, such as "onlr.sound" (DESIGN 6.5)
+---@field editorIcon? string the icon that the node view shows for its node when the node has nothing to see, such as "onlr.sound", or an SVG file of the project (DESIGN 6.5)
 ---@field editorHolds? boolean|string true for a type that arranges the nodes under its own, such as a row of buttons, so what is dropped on its node in the editor goes under it, or the name of its choice property that says "row" or "column", so the editor knows which; false for one that is whole by itself, such as a button, so what is added to it goes beside it (DESIGN 6.5)
 ---@field editorSets? {[1]: string, [2]: string, when?: table<string, any>}[] the properties of other types on its node that its components set while they run, such as a shape's width, which the editor shows as they set them and does not let change (DESIGN 6.5)
 ---@field needs? (string|string[]|{[1]: string|string[], where?: "node"|"above"|"tree", when?: table<string, any>})[] the types that its components need on their node, on their node or above it, or somewhere in the tree (DESIGN 6.6)
@@ -65,9 +65,6 @@ end
 ---@field table table the table that the type's file returns
 ---@field file string the type's file
 ---@field description string? short summary shown in the inspector heading tooltip (DESIGN 6.2)
----@field icon string? the icon that its editorIcon names for the node view (DESIGN 6.5)
----@field holds boolean|string? what its editorHolds says: whether its node takes what is put on it in the editor; nil for a type that says nothing
----@field sets {type: string, property: string, when: table<string, any>?}[]? what its editorSets says that its components set of others (DESIGN 6.5)
 ---@field properties {name: string, decl: onlr.Declaration}[] in the order its file declares them
 ---@field needs onlr.Need[] the normalized needs of its components: { types, where, when? } (DESIGN 6.6)
 ---@field conflicts string[] the types that conflict with it on a node (DESIGN 6.6)
@@ -76,8 +73,7 @@ end
 ---@field walkedVersion integer?
 
 -- Names that a property cannot have, since a component or its type has them (DESIGN 6.2).
-local RESERVED = { enabled = true, node = true, description = true, editorIcon = true, editorHolds = true, editorSets = true,
-  needs = true, conflicts = true, isEnabled = true, setEnabled = true }
+local RESERVED = { enabled = true, node = true, description = true, needs = true, conflicts = true, isEnabled = true, setEnabled = true }
 
 -- Names that the engine calls: a property's default would stand where the engine looks for a function (DESIGN 6.2, 6.3).
 local CALLED = {}
@@ -92,6 +88,8 @@ end
 local function refused(name)
   if RESERVED[name] then
     return "a component has it"
+  elseif name:find("^editor%u") then
+    return "names such as editorIcon tell the editor about the type"
   end
   -- LÖVE's table of events, which its definitions do not declare
   local handlers = love and rawget(love, "handlers")
@@ -103,35 +101,6 @@ end
 local KEYWORDS = {}
 for word in ([[and break do else elseif end false for function goto if in local nil not or repeat return then true until while]]):gmatch("%a+") do
   KEYWORDS[word] = true
-end
-
--- What a type's editorSets says, as the editor gets it (DESIGN 6.5); nil for a type without it.
----@param t table
----@param file string
----@return {type: string, property: string, when: table<string, any>?}[]?
-local function setsOf(t, file)
-  local says = rawget(t, "editorSets")
-  if says == nil then
-    return nil
-  end
-  local out = {}
-  for i, entry in ipairs(type(says) == "table" and says or {}) do
-    if type(entry) ~= "table" or type(entry[1]) ~= "string" or type(entry[2]) ~= "string" then
-      out = {}
-      break
-    end
-    local why = entry.when ~= nil and property.validateWhen(entry.when, ("editorSets %s %s when"):format(entry[1], entry[2]), function(name)
-      return property.isDeclaration(rawget(t, name))
-    end)
-    if why then
-      error(("%s: %s"):format(file, why), 0)
-    end
-    out[i] = { type = entry[1], property = entry[2], when = entry.when }
-  end
-  if not out[1] then
-    error(('%s: editorSets is a list of a type\'s name and its property\'s, such as { { "onlr.shape", "width", when = { fit = true } } }'):format(file), 0)
-  end
-  return out
 end
 
 ---Whether a text is a name in Lua, as each part of a type's name must be (DESIGN 6.1).
@@ -484,19 +453,9 @@ function component.read(name, file, t)
   if desc ~= nil and type(desc) ~= "string" then
     error(("%s: description must be a string"):format(file), 0)
   end
-  local icon = rawget(t, "editorIcon")
-  if icon ~= nil and type(icon) ~= "string" then
-    error(('%s: editorIcon is an icon\'s name, such as "onlr.sound"'):format(file), 0)
-  end
-  local holds = rawget(t, "editorHolds")
-  local says = type(holds) == "string" and rawget(t, holds) or nil
-  local isChoice = property.isDeclaration(says) and says.kind == "choice"
-  if holds ~= nil and type(holds) ~= "boolean" and not isChoice then
-    error(('%s: editorHolds is true for a type that arranges the nodes under its own, or the name of its choice property that says "row" or "column"; false for one that holds none; or left out'):format(file), 0)
-  end
   local info = {
-    name = name, table = t, file = file, description = (desc ~= "" and desc or nil), icon = (icon ~= "" and icon or nil), holds = holds,
-    sets = setsOf(t, file), properties = {}, needs = {}, conflicts = {}, meta = { __index = t },
+    name = name, table = t, file = file, description = (desc ~= "" and desc or nil),
+    properties = {}, needs = {}, conflicts = {}, meta = { __index = t },
   }
   for key, value in pairs(t) do
     if property.isDeclaration(value) then

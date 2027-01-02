@@ -156,14 +156,14 @@ return {
     -- the boxes: one for each pair of a symmetric grid, which the manifest names once when it is off
     check(shows("collisions:1:3") and shows("collisions:3:3") and not shows("collisions:3:1"), "a pair has one box")
     press("collisions:2:3")
-    holds(MANIFEST, "collisions = { player = { ghost = false, }, }", "a click takes the box off")
+    holds(MANIFEST, "matrices = { collisions = { player = { ghost = false, }, }, }", "a click takes the box off")
     press("collisions:2:3")
-    lacks(MANIFEST, "collisions", "another ticks it again, and the manifest holds only what differs")
+    lacks(MANIFEST, "matrices", "another ticks it again, and the manifest holds only what differs")
     -- written the other way round by hand, it is the same pair, and stays where it was
-    test.call("onlr.setManifest", "collisions", { ghost = { default = false, player = false } })
+    test.call("onlr.setManifest", "matrices.collisions", { ghost = { default = false, player = false } })
     test.wait()
     press("collisions:1:3")
-    holds(MANIFEST, "collisions = { ghost = { player = false, }, }", "a box ticks the pair that the manifest has the other way round")
+    holds(MANIFEST, "matrices = { collisions = { ghost = { player = false, }, }, }", "a box ticks the pair that the manifest has the other way round")
 
     -- shadows differ by which is the light's, so its grid has a box for each way
     check(test.call("onlr.addPackage", "shadows"), "shadows is added")
@@ -171,7 +171,7 @@ return {
       return shows("shadows:3:1") and shows("shadows:1:3")
     end), "shadows reads its own, whose grid has both ways")
     press("shadows:3:1")
-    holds(MANIFEST, "shadows = { ghost = { default = false, }, }", "the row is the light's layer")
+    holds(MANIFEST, "shadows = { ghost = { default = false, }, }, }", "the row is the light's layer")
 
     -- a layer that nodes use stays: its × is dimmed, and says how many and where. Of an instance only what it changes counts, and a text that
     -- is no layer does not
@@ -184,7 +184,7 @@ return {
     -- a rename is one change of the manifest, its grids and every node that uses the layer; what is no layer stays as it is, and the console
     -- names the script's lines and the block that still have it
     name("layer:3", "spirit")
-    holds(MANIFEST, 'layers = { "default", "player", "spirit", }, collisions = { spirit = { player = false, }, }, shadows = { spirit = { default = false, }, }',
+    holds(MANIFEST, 'layers = { "default", "player", "spirit", }, matrices = { collisions = { spirit = { player = false, }, }, shadows = { spirit = { default = false, }, }, }',
       "the manifest has the new name in all three")
     holds(YARD, 'guard = { fears = { "spirit", }, sight = { layer = "spirit", }, title = "ghost", }', "in a list and in a group, and not in a text that is no layer")
     holds(YARD, 'guard = { home = "spirit", }', "in an instance's change")
@@ -201,13 +201,13 @@ return {
     -- one undo gives all of it back
     test.key("Ctrl+Z")
     test.wait(0.2)
-    holds(MANIFEST, 'layers = { "default", "player", "ghost", }, collisions = { ghost = { player = false, }, }, shadows = { ghost = { default = false, }, }',
+    holds(MANIFEST, 'layers = { "default", "player", "ghost", }, matrices = { collisions = { ghost = { player = false, }, }, shadows = { ghost = { default = false, }, }, }',
       "an undo gives the manifest its name back")
     holds(YARD, 'guard = { fears = { "ghost", }, sight = { layer = "ghost", }, title = "ghost", }', "and the nodes")
 
     -- a layer that no node uses goes, with what the grids say of it
     press("layer:2:remove")
-    holds(MANIFEST, 'layers = { "default", "ghost", }, shadows = { ghost = { default = false, }, }', "× removes the layer from the list and the grids")
+    holds(MANIFEST, 'layers = { "default", "ghost", }, matrices = { shadows = { ghost = { default = false, }, }, }', "× removes the layer from the list and the grids")
     lacks(MANIFEST, "collisions", "and a grid that says nothing more")
     help.act(test, "setProperty", YARD, { "gu4rd1" }, "guard", "fears", {})
     help.act(test, "setProperty", YARD, { "gu4rd1" }, "guard", "sight", nil)

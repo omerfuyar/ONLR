@@ -478,9 +478,12 @@ local function packages()
   return list
 end
 
+local declared = {} ---@type table<string, table[]> what the packages' manifests list, by the field
+
 for _, name in ipairs({ "onlr.packages", "onlr.opened", "onlr.closed", "onlr.disk" }) do
   ecs.event.subscribe(name, function()
     packagesFound = nil
+    declared = {}
     dynamicCache = nil
     if name == "onlr.opened" or name == "onlr.closed" then
       remoteCheckId = remoteCheckId + 1
@@ -1238,6 +1241,32 @@ function packaging.manifests()
         out[#out + 1] = { name = entry.name, manifest = manifest }
       end
     end
+  end
+  return out
+end
+
+---What the project's packages list in a field of their manifests, by name, such as matrices or tileProperties (DESIGN 11.2): each a table
+---with a name. One that two packages list is there once, as physics and bump both read collisions.
+---@param field string
+---@return table[]
+function packaging.declared(field)
+  local out = declared[field]
+  if not out then
+    out = {}
+    local seen = {}
+    for _, entry in ipairs(packaging.manifests()) do
+      local list = entry.manifest[field]
+      for _, each in ipairs(type(list) == "table" and list or {}) do
+        if type(each) == "table" and format.isName(each.name) and not seen[each.name] then
+          seen[each.name] = true
+          out[#out + 1] = each
+        end
+      end
+    end
+    table.sort(out, function(a, b)
+      return a.name < b.name
+    end)
+    declared[field] = out
   end
   return out
 end

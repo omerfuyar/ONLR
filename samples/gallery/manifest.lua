@@ -15,10 +15,8 @@ return {
   -- its pictures are pixel art, which the scale of 1.5 would blur
   defaultFilter = "nearest",
   layers = { "default", "player", "coin", "ghost", "beam" },
-  collisions = {
-    ghost = { default = false },
-  },
-  shadows = {
-    beam = { ghost = false },
+  matrices = {
+    collisions = { ghost = { default = false } },
+    shadows = { beam = { ghost = false } },
   },
 }

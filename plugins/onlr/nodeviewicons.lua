@@ -2,12 +2,14 @@
 -- enemies start: each says at its node's place what the node is, as large at every zoom, and a click, a drag and a right click reach the
 -- node by it. A node that has no bounds, but holds nodes that do, or draws something all the same, keeps a small square there.
 
+local ecs = require("ecs")
 local draw = require("draw")
 local gpu = require("gpu")
 local ui = require("ui")
 local project = require("project")
 local runners = require("runners")
 local format = require("format")
+local cache = require("projectfiles")
 local fields = require("fields")
 local shared = require("shared")
 
@@ -40,6 +42,35 @@ local function runningNode(path)
   return running.byPath[path]
 end
 
+-- The SVG files that types name as their icons, by path: each the name under which ui has it, or false for one that is no picture.
+local pictures = {} ---@type table<string, string|false>
+for _, name in ipairs({ "onlr.opened", "onlr.closed" }) do
+  ecs.event.subscribe(name, function()
+    pictures = {}
+  end)
+end
+
+---Reads the picture of a file again, which changed, before the markers are made anew.
+---@param path string
+function viewicons.forgetPicture(path)
+  pictures[path] = nil
+end
+
+-- The icon that a type names: one of ui's or of ONLR's own, or an SVG file of the project, as images/spawner.svg; nil for a file that is
+-- no picture.
+---@param icon string
+---@return string?
+local function pictureOf(icon)
+  if not icon:find("%.svg$") then
+    return icon
+  end
+  if pictures[icon] == nil then
+    local svg, name = format.readFile(cache.absolute(icon)), "onlr.file." .. icon
+    pictures[icon] = svg and pcall(ui.registerIcon, name, svg) and name or false
+  end
+  return pictures[icon] or nil
+end
+
 -- A node's icon by its components' types, in the node's order: the one that a type names as its editorIcon (DESIGN 6.5), the first of
 -- them, or else the picture of where its first component comes from, which the inspector shows before that one's name (13.4); a cross
 -- for a node without components.
@@ -54,7 +85,7 @@ local function iconOf(types)
   for _, name in ipairs(types) do
     local info = project.typeInfo(name)
     if info and info.icon then
-      return info.icon, usual
+      return pictureOf(info.icon) or usual, usual
     end
   end
   return usual, usual
