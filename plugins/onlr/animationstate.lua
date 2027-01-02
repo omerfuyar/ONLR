@@ -51,17 +51,13 @@ function animation.show(file, path)
   end
 end
 
----The component that the panels show, whole, with its node and its type; no component when the node has none that the workspace draws.
+---The component that the panels show, whole, with its node; no component when the node has none.
 ---@return onlr.editor.Sheet? sheet
 ---@return onlr.editor.Node? node
----@return string? typeName
 function animation.sheet()
   local node = drawn.nodeAt(state.file, state.path)
-  local typeName, info = drawn.componentOf(node, drawn.ANIMATIONS)
-  if not (node and typeName) then
-    return nil, node
-  end
-  return model.read(node.components[typeName].values, info), node, typeName
+  local component, info = drawn.componentOf(node, drawn.ANIMATION)
+  return component and model.read(component.values, info) or nil, node
 end
 
 ---The chosen animation, and its frames.
@@ -100,8 +96,8 @@ end
 ---@param merge string? a key that joins changes, as of a new animation and its name
 ---@return boolean
 function animation.change(label, change, merge)
-  local sheet, node, typeName = animation.sheet()
-  if not (sheet and node and typeName) then
+  local sheet, node = animation.sheet()
+  if not (sheet and node) then
     return false
   end
   local before, values = assert(animation.sheet()), {}
@@ -109,13 +105,13 @@ function animation.change(label, change, merge)
   for _, name in ipairs({ "animations", "first" }) do
     if not format.same(sheet[name], before[name]) then
       values[name] = sheet[name]
-      if rows.hasLockedAtOrInside(state.file, { state.path }, typeName .. "." .. name) then
+      if rows.hasLockedAtOrInside(state.file, { state.path }, drawn.ANIMATION .. "." .. name) then
         console.add(("%s of %s is locked in the inspector, so the frames do not change."):format(format.words(name), node.name), "warn", nil, "onlr")
         return false
       end
     end
   end
-  return next(values) ~= nil and project.setValues(state.file, { state.path }, typeName, values, label, merge)
+  return next(values) ~= nil and project.setValues(state.file, { state.path }, drawn.ANIMATION, values, label, merge)
 end
 
 ---Makes one change of the chosen animation's frames.
@@ -453,11 +449,11 @@ animation.actions = {
 -- The project's events
 
 local function follow()
-  local file, path = drawn.chosen(drawn.ANIMATIONS)
+  local file, path = drawn.chosen(drawn.ANIMATION)
   if not file then
     return
   end
-  if not drawn.componentOf(drawn.nodeAt(file, path), drawn.ANIMATIONS) then
+  if not drawn.componentOf(drawn.nodeAt(file, path), drawn.ANIMATION) then
     -- of chosen nodes without animations, the last with a sprite, whose part Sheet picks
     for _, other in ipairs(project.chosen().paths) do
       local node = drawn.nodeAt(file, other)

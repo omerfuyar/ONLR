@@ -4,11 +4,11 @@ local onlr = require("onlr")
 ---@class jumper : onlr.Component
 local Jumper = {}
 
-Jumper.needs = { "anim8.animation" }
+Jumper.needs = { "onlr.animation" }
 Jumper.label = onlr.property.component("onlr.text", { description = "The text that shows the marks" })
 
 function Jumper:mousepressed()
-  self.node.components.anim8.animation:play("jump")
+  self.node.components.onlr.animation:play("jump")
 end
 
 function Jumper:animationMark(_, mark)
@@ -19,7 +19,7 @@ end
 
 function Jumper:animationEnd(name)
   if name == "jump" then
-    self.node.components.anim8.animation:play("roll")
+    self.node.components.onlr.animation:play("roll")
   end
 end
 

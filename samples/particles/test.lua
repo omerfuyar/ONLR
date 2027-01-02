@@ -174,7 +174,7 @@ check.run(function()
   bang.system = nil
   check.ok(seen() > 0 and bang.shown:getCount() > 0, "the node view shows particles of an emitter that a script starts")
 
-  -- Frames of a sprite sheet, cut by a grid as anim8.animation's is: a particle goes through them over its life, and
+  -- Frames of a sprite sheet, cut by a grid as onlr.animation's is: a particle goes through them over its life, and
   -- LÖVE turns it around the middle of its frame.
   local sheet = assert(tree.find("Fountain")).components.particles.emitter
   sheet.image = love.graphics.newImage(love.image.newImageData(48, 16))

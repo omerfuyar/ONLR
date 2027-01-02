@@ -1,4 +1,4 @@
--- State machines: a guard whose statemachine.machine goes from idle to chase when the player comes near, back when it goes
+-- State machines: a guard whose onlr.states goes from idle to chase when the player comes near, back when it goes
 -- away, and to hurt from any state on a click; a script fires the events and follows stateChanged, and its
 -- animations follow the states by their names.
 ---@type onlr.NodeFile
@@ -8,7 +8,7 @@ return {
   name = "States",
   components = {
     room = {
-      about = "statemachine.machine: arrows move the player near the guard, which chases; a click hits it, Space heals it. Its animations follow its states.",
+      about = "onlr.states: arrows move the player near the guard, which chases; a click hits it, Space heals it. Its animations follow its states.",
       title = "State machines",
     },
   },
@@ -34,7 +34,7 @@ return {
       sclX = 2.5,
       sclY = 2.5,
       components = {
-        anim8 = {
+        onlr = {
           animation = {
             animations = {
               { name = "idle", loop = true, frames = { { columns = "1-2", rows = "1", duration = 0.5 } } },
@@ -44,13 +44,9 @@ return {
             followStates = true,
             grid = { frameHeight = 16, frameWidth = 16 },
           },
-        },
-        onlr = {
           shape = { height = 16, width = 16, origin = { x = 8, y = 8 } },
           sprite = { image = "images/sheet.png", origin = { x = 8, y = 8 } },
-        },
-        statemachine = {
-          machine = {
+          states = {
             initial = "idle",
             events = {
               { name = "see", from = "idle", to = "chase" },

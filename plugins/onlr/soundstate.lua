@@ -17,6 +17,8 @@ local rows = require("inspectorrows")
 local changes = require("runningchanges")
 local inspectorrunning = require("inspectorrunning")
 
+local SOUND, MIXER = drawn.SOUND, drawn.MIXER
+
 local sound = {}
 
 ---A sound of the project: of a component of a node, or a file that none of them uses.
@@ -26,7 +28,6 @@ local sound = {}
 ---@field file string? the node file, and the path of the node in it
 ---@field path string?
 ---@field node onlr.editor.Node?
----@field type string? its component's type
 ---@field values table<string, any> the component's
 ---@field kind string
 
@@ -37,9 +38,8 @@ local sound = {}
 ---@field bars string each bar's loudest sample, a byte from 0 to 255
 ---@field error string?
 
----The component that holds the volumes of the kinds of sound: the node file's, or the running game's.
+---The onlr.audio.mixer, which holds the volumes of the kinds of sound: the node file's, or the running game's.
 ---@class onlr.editor.Mixer
----@field type string
 ---@field values table<string, any>
 ---@field file string? the node file, and the path of the node in it
 ---@field path string?
@@ -90,11 +90,11 @@ local function whole(decls, values)
   return out
 end
 
----@param typeName string
+---@param info table? what the preview answered of the type
 ---@param values table<string, any>
 ---@return table<string, any>
-local function valuesOf(typeName, values)
-  return whole((project.typeInfo(typeName) or {}).properties or {}, values)
+local function valuesOf(info, values)
+  return whole(info and info.properties or {}, values)
 end
 
 ---@param file string
@@ -102,12 +102,12 @@ end
 ---@return onlr.editor.Sound?
 local function ofNode(file, path)
   local node = drawn.nodeAt(file, path)
-  local typeName = drawn.componentOf(node, drawn.SOUNDS)
-  if not (node and typeName) then
+  local component, info = drawn.componentOf(node, SOUND)
+  if not component then
     return nil
   end
-  local values = valuesOf(typeName, node.components[typeName].values)
-  return { key = file .. "|" .. path, sound = pathOf(values.sound), file = file, path = path, node = node, type = typeName, values = values, kind = values.kind or "" }
+  local values = valuesOf(info, component.values)
+  return { key = file .. "|" .. path, sound = pathOf(values.sound), file = file, path = path, node = node, values = values, kind = values.kind or "" }
 end
 
 -- The project's sounds, kept until something of it changes.
@@ -125,8 +125,8 @@ function sound.list()
     local tree = project.tree(file)
     local paths = {}
     for path, node in pairs(tree and tree.index or {}) do
-      local typeName = drawn.componentOf(node, drawn.SOUNDS)
-      if typeName and (node.own or next(node.components[typeName].changed or {})) then
+      local component = drawn.componentOf(node, SOUND)
+      if component and (node.own or next(component.changed or {})) then
         paths[#paths + 1] = path
       end
     end
@@ -159,7 +159,7 @@ function sound.shown()
   if state.asset then
     return { key = "|" .. state.asset, sound = state.asset, values = {}, kind = "" }
   end
-  local file, path = drawn.chosen(drawn.SOUNDS)
+  local file, path = drawn.chosen(SOUND)
   return file and path and ofNode(file, path) or nil
 end
 
@@ -213,15 +213,15 @@ end
 local function mixerIn(file)
   local found
   for path, node in pairs((project.tree(file) or {}).index or {}) do
-    local typeName = drawn.componentOf(node, drawn.MIXER)
-    if typeName and (not found or path < found.path) then
-      found = { type = typeName, file = file, path = path, values = valuesOf(typeName, node.components[typeName].values) }
+    local component, info = drawn.componentOf(node, MIXER)
+    if component and (not found or path < found.path) then
+      found = { file = file, path = path, values = valuesOf(info, component.values) }
     end
   end
   return found
 end
 
----The node file of the project's top node, where the mixer belongs, as it stays from level to level (DESIGN 11.12).
+---The node file of the project's top node, where the mixer belongs, as it stays from level to level (DESIGN 10.2).
 ---@return string?
 function sound.topFile()
   local top = (project.manifest() or {}).topNode
@@ -234,9 +234,9 @@ function sound.mixer()
   local running = runners.running.sounds
   local node = running and running.node
   if node then
-    local typeName = drawn.componentOf(node, drawn.MIXER)
-    if typeName then
-      return { type = typeName, values = valuesOf(typeName, node.components[typeName]), running = node, file = node.file, path = node.path }
+    local values, info = drawn.componentOf(node, MIXER)
+    if values then
+      return { values = valuesOf(info, values), running = node, file = node.file, path = node.path }
     end
   end
   local top = sound.topFile()
@@ -247,31 +247,20 @@ function sound.mixer()
   return found
 end
 
--- The values of a component, whose type has a package's name before its own, as a node file nests them.
----@param typeName string
----@param values table<string, any>
-local function nested(typeName, values)
-  local out = values
-  for part in typeName:reverse():gmatch("[^.]+") do
-    out = { [part:reverse()] = out }
-  end
-  return out
-end
-
--- A node file with one node and one component, which the preview makes of it.
----@param typeName string
+-- A node file with one node and one of the sound components, which the preview makes of it.
+---@param name "source"|"mixer"
 ---@param values table<string, any>
 ---@return string
-local function textOf(typeName, values)
+local function textOf(name, values)
   values = format.copy(values)
   values.enabled = nil
-  return format.write({ format = 1, id = "heard0", name = "Heard", components = nested(typeName, values) }, "node")
+  return format.write({ format = 1, id = "heard0", name = "Heard", components = { onlr = { audio = { [name] = values } } } }, "node")
 end
 
 -- Gives the preview the mixer, with its volumes as the editor has them, so what it plays is as loud as in the game.
 local function sendMixer()
   local mixer = sound.mixer()
-  runners.setHearMixer(mixer and textOf(mixer.type, { master = mixer.values.master, kinds = mixer.values.kinds }) or nil)
+  runners.setHearMixer(mixer and textOf("mixer", { master = mixer.values.master, kinds = mixer.values.kinds }) or nil)
 end
 
 ---Sets values of the mixer, which the running game and what is heard get at once: in a node file as one change of the history, and while the game
@@ -283,16 +272,16 @@ end
 function sound.setMixer(mixer, values, label, live)
   runners.hearChange(nil, values)
   if mixer.running then
-    changes.set("mixer", mixer.running, { values = { [mixer.type] = values } }, live)
+    changes.set("mixer", mixer.running, { values = { [MIXER] = values } }, live)
   elseif not live then
     for name in pairs(values) do
-      if rows.hasLockedAtOrInside(mixer.file, { mixer.path }, mixer.type .. "." .. name) then
+      if rows.hasLockedAtOrInside(mixer.file, { mixer.path }, MIXER .. "." .. name) then
         console.add(("%s is locked in the inspector, so the volumes do not change."):format(format.words(name)), "warn", nil, "onlr")
         sendMixer()
         return
       end
     end
-    project.setValues(mixer.file, { mixer.path }, mixer.type, values, label)
+    project.setValues(mixer.file, { mixer.path }, MIXER, values, label)
   end
   changed()
 end
@@ -315,7 +304,7 @@ end
 function sound.addKind(mixer, name)
   local item = { name = name, volume = 1, single = false }
   if mixer.running then
-    changes.addItem(mixer.running, mixer.type, { "kinds", #mixer.values.kinds + 1 }, item)
+    changes.addItem(mixer.running, MIXER, { "kinds", #mixer.values.kinds + 1 }, item)
   else
     local kinds = format.copy(mixer.values.kinds)
     kinds[#kinds + 1] = item
@@ -324,20 +313,29 @@ function sound.addKind(mixer, name)
 end
 
 ---Gives the first node of a node file a mixer, with the kinds that the project's sounds name, as one change: a sound whose kind the mixer lacks
----is an error in the game (DESIGN 11.12).
+---is an error in the game (DESIGN 10.2).
 ---@param file string
----@param typeName string
-function sound.addMixer(file, typeName)
+function sound.addMixer(file)
   local first = (project.tree(file) or {}).first
   local kinds, seen = {}, { [""] = true }
+  local function add(kind)
+    if type(kind) == "string" and not seen[kind] then
+      seen[kind] = true
+      kinds[#kinds + 1] = { name = kind, volume = 1, single = false }
+    end
+  end
   for _, one in ipairs(sound.list().sounds) do
-    if not seen[one.kind] then
-      seen[one.kind] = true
-      kinds[#kinds + 1] = { name = one.kind, volume = 1, single = false }
+    add(one.kind)
+  end
+  -- a text that types itself has a sound of its own, which the list leaves out
+  for _, each in ipairs(project.nodeFiles()) do
+    for _, node in pairs((project.tree(each) or {}).index or {}) do
+      local typing = node.components["onlr.typing"]
+      add(typing and typing.values.kind)
     end
   end
   if first then
-    edits.addComponent(file, { first.path }, typeName, nil, { kinds = kinds })
+    edits.addComponent(file, { first.path }, MIXER, nil, { kinds = kinds })
   end
 end
 
@@ -353,10 +351,10 @@ function sound.unkept(mixer)
   local held, noFile = changes.heldBy(node)
   local unkept = changes.unkept(node, held)
   local keys = {}
-  for key in pairs(unkept.values[mixer.type] or {}) do
+  for key in pairs(unkept.values[MIXER] or {}) do
     keys[#keys + 1] = key
   end
-  return inspectorrunning.kept(node, held, unkept, mixer.type, keys, noFile)
+  return inspectorrunning.kept(node, held, unkept, MIXER, keys, noFile)
 end
 
 ---Writes the running mixer's volumes into its node file.
@@ -364,21 +362,11 @@ end
 function sound.keep(mixer)
   local kept, why = sound.unkept(mixer)
   if kept and not why then
-    project.setNodes(mixer.file, { [mixer.path] = { values = { [mixer.type] = kept } } }, "Keep volumes")
+    project.setNodes(mixer.file, { [mixer.path] = { values = { [MIXER] = kept } } }, "Keep volumes")
   end
 end
 
 -- Hearing
-
----The type that plays a file without a node: the first of the project's that is a sound.
----@return string?
-local function soundType()
-  for _, name in ipairs(project.typeNames()) do
-    if (project.typeInfo(name) or {}).sounds then
-      return name
-    end
-  end
-end
 
 -- What of a sound the preview may change while it plays, as no file is loaded for it.
 local LIVE = { "part", "looping", "volume", "pitch", "fade", "kind" }
@@ -388,13 +376,12 @@ local sent = {} ---@type table<string, table<string, any>> the values that the p
 ---@param one onlr.editor.Sound
 ---@param at number?
 function sound.play(one, at)
-  local typeName = one.type or soundType()
-  if one.sound == "" or not typeName then
-    state.errors[one.key] = one.sound == "" and "It has no sound file yet." or "The project has no package that plays a sound, such as audio."
+  if one.sound == "" then
+    state.errors[one.key] = "It has no sound file yet."
     changed()
     return
   end
-  local values = one.type and format.copy(one.values) or { sound = one.sound }
+  local values = one.file and format.copy(one.values) or { sound = one.sound }
   if type(values.place) == "table" then
     -- at the listener, as nobody walks around in the editor
     values.place.positional = false
@@ -402,7 +389,7 @@ function sound.play(one, at)
   state.errors[one.key], state.mixerError = nil, nil
   state.heard[one.key], sent[one.key] = {}, format.copy(values)
   sendMixer()
-  runners.hear(one.key, textOf(typeName, values), at)
+  runners.hear(one.key, textOf("source", values), at)
   changed()
 end
 
@@ -438,13 +425,13 @@ end
 ---@param label string
 function sound.set(one, values, label)
   for name in pairs(values) do
-    if rows.hasLockedAtOrInside(one.file, { one.path }, one.type .. "." .. name) then
+    if rows.hasLockedAtOrInside(one.file, { one.path }, SOUND .. "." .. name) then
       console.add(("%s of %s is locked in the inspector, so it does not change."):format(format.words(name), one.node.name), "warn", nil, "onlr")
       sound.hearChange(one, { part = one.values.part })
       return
     end
   end
-  project.setValues(one.file, { one.path }, one.type, values, label)
+  project.setValues(one.file, { one.path }, SOUND, values, label)
 end
 
 -- What is heard goes on with the values that the user changed, in the inspector too.

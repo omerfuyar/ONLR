@@ -17,10 +17,10 @@ return {
       posX = 320,
       posY = 260,
       components = {
-        audio = {
-          listener = { distanceModel = "linearclamped" },
-        },
         onlr = {
+          audio = {
+            listener = { distanceModel = "linearclamped" },
+          },
           paint = { color = { 0.6, 0.85, 1, 1 }, mode = "line" },
           shape = { kind = "circle", radius = 14 },
         },
@@ -32,10 +32,10 @@ return {
       posX = 60,
       posY = 80,
       components = {
-        audio = {
-          source = { kind = "effects", sound = "sounds/beep.wav" },
-        },
         onlr = {
+          audio = {
+            source = { kind = "effects", sound = "sounds/beep.wav" },
+          },
           shape = { height = 28, width = 140 },
         },
         player = { sound = "b33p12" },
@@ -48,14 +48,16 @@ return {
       id = "mus1c2",
       name = "Music",
       components = {
-        audio = {
-          source = {
-            autoPlay = true,
-            fade = 1,
-            kind = "music",
-            looping = true,
-            sound = { path = "sounds/song.wav", stream = true },
-            volume = 0.3,
+        onlr = {
+          audio = {
+            source = {
+              autoPlay = true,
+              fade = 1,
+              kind = "music",
+              looping = true,
+              sound = { path = "sounds/song.wav", stream = true },
+              volume = 0.3,
+            },
           },
         },
       },
@@ -64,14 +66,16 @@ return {
       id = "b0ss12",
       name = "Boss song",
       components = {
-        audio = {
-          source = {
-            fade = 1,
-            kind = "music",
-            looping = true,
-            part = { loopFrom = 0.5 },
-            sound = { path = "sounds/boss.wav", stream = true },
-            volume = 0.4,
+        onlr = {
+          audio = {
+            source = {
+              fade = 1,
+              kind = "music",
+              looping = true,
+              part = { loopFrom = 0.5 },
+              sound = { path = "sounds/boss.wav", stream = true },
+              volume = 0.4,
+            },
           },
         },
       },
@@ -82,18 +86,18 @@ return {
       posX = 230,
       posY = 80,
       components = {
-        audio = {
-          source = {
-            kind = "effects",
-            sound = "sounds/blip.wav",
-            variation = {
-              more = { { chance = 0.3, sound = "sounds/beep.wav" } },
-              pitch = 0.2,
-              volume = 0.3,
+        onlr = {
+          audio = {
+            source = {
+              kind = "effects",
+              sound = "sounds/blip.wav",
+              variation = {
+                more = { { chance = 0.3, sound = "sounds/beep.wav" } },
+                pitch = 0.2,
+                volume = 0.3,
+              },
             },
           },
-        },
-        onlr = {
           shape = { height = 28, width = 140 },
         },
         player = { sound = "st3p12" },
@@ -183,22 +187,22 @@ return {
       posX = 120,
       posY = 260,
       components = {
-        audio = {
-          source = {
-            autoPlay = true,
-            kind = "effects",
-            looping = true,
-            place = {
-              attenuation = { max = 500, reference = 60 },
-              positional = true,
-            },
-            sound = "sounds/hum.wav",
-            volume = 0.6,
-          },
-        },
         bouncer = { time = 3, to = { x = 400, y = 0 } },
         flux = { tweens = {} },
         onlr = {
+          audio = {
+            source = {
+              autoPlay = true,
+              kind = "effects",
+              looping = true,
+              place = {
+                attenuation = { max = 500, reference = 60 },
+                positional = true,
+              },
+              sound = "sounds/hum.wav",
+              volume = 0.6,
+            },
+          },
           paint = { color = { 1, 0.85, 0.4, 1 } },
           shape = { kind = "circle", radius = 10 },
         },

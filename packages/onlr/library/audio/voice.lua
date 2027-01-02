@@ -1,13 +1,13 @@
--- One sounding of a sound's file, which audio.source plays (DESIGN 11.12): LÖVE's source, or for a part of a file, a source of that part. A short
+-- One sounding of a sound's file, which onlr.audio.source plays (DESIGN 10.2): LÖVE's source, or for a part of a file, a source of that part. A short
 -- sound's part is cut out of the decoded file once. A part that streams, or that loops back to another place than its start, is decoded piece by
 -- piece into one of LÖVE's queueable sources, so it goes round without a gap.
 local ffi = require("ffi")
 local onlr = require("onlr")
 
----@class audio.Voice
+---@class onlr.audio.Voice
 ---@field sound love.Source the property's sound that it plays
 ---@field source love.Source LÖVE's, which sounds
----@field feed audio.Feed? of a part that is decoded as it plays
+---@field feed onlr.audio.Feed? of a part that is decoded as it plays
 ---@field from number the part, in the file's seconds, for knowing when it changed
 ---@field to number
 ---@field loopFrom number
@@ -26,7 +26,7 @@ local Voice = {}
 Voice.__index = Voice
 
 ---What feeds a queueable source.
----@class audio.Feed
+---@class onlr.audio.Feed
 ---@field decoder love.Decoder
 ---@field rate integer the samples of a second
 ---@field first integer the part in samples: its start, its end, and where a loop goes back to
@@ -92,7 +92,7 @@ local function fileOf(sound)
 end
 
 -- Queues the next pieces, until the source holds enough of them or the part ends.
----@param voice audio.Voice
+---@param voice onlr.audio.Voice
 ---@param most integer
 local function fill(voice, most)
   local feed, source = voice.feed, voice.source
@@ -123,10 +123,10 @@ local function fill(voice, most)
 end
 
 -- Plays a feed from a sample of its file. Nothing is queued before it plays, as LÖVE's stop leaves what never played in the source.
----@param voice audio.Voice
+---@param voice onlr.audio.Voice
 ---@param sample integer
 local function playFrom(voice, sample)
-  local feed = voice.feed --[[@as audio.Feed]]
+  local feed = voice.feed --[[@as onlr.audio.Feed]]
   voice.source:stop()
   feed.at, feed.ended, feed.pieces = math.max(feed.first, math.min(sample, feed.last - 1)), nil, {}
   feed.decoder:seek(feed.at > 0 and (feed.at + 0.5) / feed.rate or 0)
@@ -140,7 +140,7 @@ end
 ---@param part { from: number, to: number, loopFrom: number }
 ---@param looping boolean
 ---@param own boolean? it may play the property's own source, and not a copy
----@return audio.Voice
+---@return onlr.audio.Voice
 function Voice.new(sound, part, looping, own)
   local self = setmetatable({
     sound = sound, from = part.from, to = part.to, loopFrom = part.loopFrom, looping = looping, volume = 1, pitch = 1, level = 1, goal = 1, rate = 0,
@@ -198,7 +198,7 @@ function Voice:loop(looping)
 end
 
 ---Goes on where another voice of its component was, as loud, as high and as far faded.
----@param old audio.Voice
+---@param old onlr.audio.Voice
 function Voice:follow(old)
   self.volume, self.pitch, self.level, self.goal, self.rate = old.volume, old.pitch, old.level, old.goal, old.rate
   if old:isOver() then

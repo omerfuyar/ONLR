@@ -12,7 +12,7 @@ What the owner chose on 2026-12-31 is built. What comes next is the owner's choi
 
 ## Engine
 
-- **Additional packages (ideas):** `peachy` for Aseprite sprite-sheet files; `ripple` for tag-based sound groups; a particle editor panel (similar to Hot Particles).
+- **Ideas for later:** animations of an Aseprite file brought into `onlr.animation`, as Import brings Tiled's maps; a particle editor panel (similar to Hot Particles), with which `particles` would be built into the engine first (DESIGN 11.2).
 - **Shaders (open limits, DESIGN 6.7, 6.8, 10):**
   - `time` precision on phones whose pixel shaders lack high precision (wrapping period vs jump).
   - A `bool` pin kind in ira-shaders (currently `number` 1 or 0).
@@ -33,7 +33,7 @@ What the owner chose on 2026-12-31 is built. What comes next is the owner's choi
 
 ## Editor
 
-- **Blocks inside a state, for later (DESIGN 11.17, 13.13):** a state is a name, and scripts and ira-scripts do what it means by `stateChanged`. Blocks inside each state, as the graphs have, can be added to the diagram when games show that `stateChanged` is not enough; the machine stays a component's values.
+- **Blocks inside a state, for later (DESIGN 10.4, 13.13):** a state is a name, and scripts and ira-scripts do what it means by `stateChanged`. Blocks inside each state, as the graphs have, can be added to the diagram when games show that `stateChanged` is not enough; the machine stays a component's values.
 - **The diagram's arrows, for later (DESIGN 13.13):** an arrow that bends around a box in its way; and an arrow that is taken after a time, which a script or `tick.timers` does now.
 - **Inspector curves and gradients (open limits, DESIGN 6.2, 11.6):** broken tangents (two independent handles per curve point); marking the eight LÖVE sample stops on `ui.gradient` (needs grid support in OpenECS-std).
 - **Look, feel and platform reports (open):**
@@ -48,6 +48,7 @@ What the owner chose on 2026-12-31 is built. What comes next is the owner's choi
 - **Candidate editor ideas (from Unity, undecided):**
   - Files: favorite folders.
 - **Hot parts of the editor in C (undecided):** measured on 2026-12-26 with a node file of 5050 nodes in Release: a step of a drag takes 9 ms, a click 5 ms, an undo and the end of a drag 60 ms, of which a third is the preview's bounds of every node, which come as text after the whole file went to it (12.3), and a fifth the file's reading (candidates: `format.write` and tree building vs OpenECS-std `ui` in C; keep single source of truth with the Lua engine).
+- **How a package brings a panel of its own (Design, DESIGN 0.1, rule 7):** the editor's own workspaces draw the engine's components alone, so a package has the inspector, the node view and its parts (11.2). Two ways: its panel is drawn with LÖVE in the preview's process, by the package's own code, and the editor shows the picture and sends it the pointer and the keys, as the Game panel does (12.10); or none, until a package needs one. Asked on 2027-01-02, and left open. Its code in the editor itself is no way: an error or an endless loop of a package's would stop the editor, and its author would have to know OpenECS.
 - **Workspace for later (DESIGN 13.1):** an optional Running game workspace.
 - **Video in the asset viewer:** Ogg Theora decoding in OpenECS-std `video` (LÖVE plays Ogg Theora; `video` currently reads MPEG-1 only).
 
@@ -60,7 +61,7 @@ What the owner chose on 2026-12-31 is built. What comes next is the owner's choi
 
 ## Libraries
 
-- **Open package limits (DESIGN 11.4–11.18):**
+- **Open package limits (DESIGN 11.4 to 11.18):**
   - `baton`: Inspector listening for a key/button press to bind.
   - `shadows`: heights, rooms, stars, height maps.
 
@@ -92,13 +93,11 @@ Recommendations from reviews of what was merged since 2026-12-27, `af8af70` to `
 
 **What the parts know of each other** (DESIGN 0.1, rule 7, and 11.2), as the owner found on 2027-01-02
 
-- **P1 · The engine and the editor know three packages by what only their types have.** `packages/onlr/library/component.lua:244` The marks `editorStates`, `editorAnimations`, `editorSounds` and `editorMixer` ask for the very properties and functions of `statemachine.machine`, `anim8.animation`, `audio.source` and `audio.mixer`. The engine checks them, in an exported game too. About 5,000 lines of the editor serve one package each (`states.lua`, `animationpanels.lua`, `soundpanels.lua`, their models, `drawn.lua`, `runner/sounds.lua`), as do three of the preset's eight workspaces, which a project without the package shows too. **Design:** which of the three systems become the engine's own, as `onlr.shape` is, and how a package that is not brings a panel: drawn with LÖVE in the preview's process and shown by the editor, or none for now. Size: L.
 - **P2 · The engine and the editor name two packages' tables of layers.** `packages/onlr/library/layers.lua:15` and `:145`, `packages/onlr/init.lua:45`, `plugins/onlr/projectlayers.lua:24`, `plugins/onlr/format.lua:18` `collisions`, of bump and physics, and `shadows`, of shadows, are fields that the engine knows by name, while anyone else's package calls `onlr.layers.register` for its own. Keep every table in one field of the manifest, such as `matrices = { collisions = { ... } }`, read by any name, and let these packages register theirs as others do. Size: M.
 - **P2 · The tile tools name packages.** `plugins/onlr/tilepanels.lua:247` and `:537` Add property offers `cost` as "Movement cost multiplier for astar.finder" in a project without astar too, and the collision shape's tooltip names bump and physics. Let a package's manifest list the properties of a tile that it reads, as it lists its `matrices`, and say what the shape is for without a package's name. Size: S.
-- **P2 · The sounds of a typed text pass the mixer by.** `packages/onlr/components/typing.lua:116` `onlr.typing` plays them with LÖVE itself, as the engine knows no package, so a game that turns its effects down with `audio.mixer` still hears each letter as loud as before. With sound in the engine, give `onlr.typing` a `kind`, as a sound has. Size: S.
 - **P2 · Parts of the sound and animation panels are OpenECS-std's.** `plugins/onlr/soundpanels.lua:484` and `animationpanels.lua:561` draw the same ruler of seconds twice; `soundpanels.lua:958` draws the faders and takes their drags; `picture.lua` moves and zooms a picture. None of them knows ONLR (DESIGN 13.1). OpenECS's TODO.md, Review, lists the elements; use them here once they are there. Size: M.
 - **P3 · The engine checks what only the editor reads.** `packages/onlr/library/component.lua:601` `editorIcon`, `editorHolds` and `editorSets` are checked as a type loads, in an exported game too. Let the engine keep the names that start with `editor` free, and the runner's files, which are the editor's, check what they say. Size: S.
-- **P3 · A package has no icon of its own.** `packages/audio/components/source.lua:31` `editorIcon` names a picture of the editor's, such as `onlr.sound`, so a package knows the editor's names and can take only those. Let it name an SVG file of its package too, as a part's picture is (DESIGN 11.2). Size: S.
+- **P3 · A package has no icon of its own.** `packages/tick/components/timers.lua:12` `editorIcon` names a picture of the editor's, such as `onlr.timer`, so a package knows the editor's names and can take only those. Let it name an SVG file of its package too, as a part's picture is (DESIGN 11.2). Size: S.
 
 **Engine and packages**
 

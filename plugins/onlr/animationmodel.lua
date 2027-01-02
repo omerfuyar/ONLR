@@ -1,6 +1,6 @@
 -- The animations that the Animation workspace draws (DESIGN 13.14), as data: a sheet's grid, the frames of each animation, one after another,
 -- and the changes that the workspace makes of them. It knows no panel and no project, so a test calls it alone.
--- The component holds frames as runs, such as columns 1-4 of row 1 for 0.1 seconds each (DESIGN 11.5); here each frame stands alone, and
+-- The component holds frames as runs, such as columns 1-4 of row 1 for 0.1 seconds each (DESIGN 10.3); here each frame stands alone, and
 -- write makes runs of them again, as few as there can be.
 
 local format = require("format")
@@ -20,7 +20,7 @@ local model = {}
 ---@field frames { columns: string, rows: string, duration: number, mark: string? }[]
 
 ---@class onlr.editor.Sheet a component's values, each whole
----@field grid { frameWidth: number, frameHeight: number, left: number, top: number, border: number }
+---@field grid { frameWidth: number, frameHeight: number, left: number, top: number, spacing: number }
 ---@field animations onlr.editor.Animation[]
 ---@field first string
 
@@ -65,7 +65,7 @@ end
 
 -- Frames
 
--- The numbers of an interval, as anim8 reads it: "3", "1-4" or "4-1"; nil for another text.
+-- The numbers of a column's or a row's text, as onlr.animation reads it: "3", "1-4" or "4-1"; nil for another text.
 local function interval(text)
   text = tostring(text):gsub("%s", "")
   local from, to = text:match("^(%d+)%-(%d+)$")
@@ -83,7 +83,7 @@ end
 ---The frames of an animation, one after another: each run's rows, and each row's columns.
 ---@param animation onlr.editor.Animation
 ---@return onlr.editor.Frame[]
----@return string? wrong the columns and rows of a run that anim8 cannot read
+---@return string? wrong the columns and rows of a run that the game cannot read
 function model.frames(animation)
   local frames, wrong = {}, nil
   for _, run in ipairs(animation.frames) do
@@ -212,11 +212,11 @@ end
 ---@return integer columns
 ---@return integer rows
 function model.cells(grid, width, height)
-  local w, h, border = math.max(1, grid.frameWidth), math.max(1, grid.frameHeight), math.max(0, grid.border)
-  return math.max(0, math.floor((width - grid.left) / (w + border))), math.max(0, math.floor((height - grid.top) / (h + border)))
+  local w, h, spacing = math.max(1, grid.frameWidth), math.max(1, grid.frameHeight), math.max(0, grid.spacing)
+  return math.max(0, math.floor((width - grid.left + spacing) / (w + spacing))), math.max(0, math.floor((height - grid.top + spacing) / (h + spacing)))
 end
 
----A frame's place in the image, as anim8 cuts it: the border stands before each column and row.
+---A frame's place in the image, as onlr.animation cuts it.
 ---@param grid table
 ---@param column integer
 ---@param row integer
@@ -225,7 +225,7 @@ end
 ---@return number width
 ---@return number height
 function model.cell(grid, column, row)
-  return grid.left + (column - 1) * grid.frameWidth + column * grid.border, grid.top + (row - 1) * grid.frameHeight + row * grid.border,
+  return grid.left + (column - 1) * (grid.frameWidth + grid.spacing), grid.top + (row - 1) * (grid.frameHeight + grid.spacing),
     grid.frameWidth, grid.frameHeight
 end
 
@@ -238,8 +238,8 @@ end
 ---@return integer? column
 ---@return integer? row
 function model.cellAt(grid, columns, rows, x, y)
-  local column = math.floor((x - grid.left) / math.max(1, grid.frameWidth + grid.border)) + 1
-  local row = math.floor((y - grid.top) / math.max(1, grid.frameHeight + grid.border)) + 1
+  local column = math.floor((x - grid.left) / math.max(1, grid.frameWidth + grid.spacing)) + 1
+  local row = math.floor((y - grid.top) / math.max(1, grid.frameHeight + grid.spacing)) + 1
   if column >= 1 and column <= columns and row >= 1 and row <= rows then
     return column, row
   end

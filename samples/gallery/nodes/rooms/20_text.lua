@@ -85,7 +85,7 @@ return {
                 text = "Welcome, [color=#ffd040]traveller[/color]! Press [wave]Space[/wave].",
                 width = 524,
               },
-              typing = { autoPlay = false, sound = "sounds/blip.wav" },
+              typing = { autoPlay = false, kind = "effects", sound = "sounds/blip.wav" },
             },
           },
         },

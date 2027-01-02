@@ -9,17 +9,17 @@ return {
     smiti18n = {
       language = {},
     },
-    audio = {
-      mixer = {
-        kinds = { { name = "music", volume = 1, single = true }, { name = "effects", volume = 1 } },
-      },
-    },
     gallery = {
       about = "b4r0ab",
       title = "b4r0t1",
     },
     text_effects = {},
     onlr = {
+      audio = {
+        mixer = {
+          kinds = { { name = "music", volume = 1, single = true }, { name = "effects", volume = 1 } },
+        },
+      },
       screen = {
         height = 360,
         width = 640,

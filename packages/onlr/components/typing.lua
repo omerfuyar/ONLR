@@ -1,5 +1,6 @@
 -- The component type onlr.typing: types its node's onlr.text letter by letter, with a sound, and tells its node (DESIGN 10.1).
 local onlr = require("onlr")
+local mix = require("onlr.library.audio.mix")
 
 ---Typewriter reveal effect for onlr.text.
 ---@class onlr.typing : onlr.Component
@@ -15,6 +16,10 @@ Typing.speed = onlr.property.number(30, { min = 0, description = "Characters rev
 Typing.sound = onlr.property.sound({ description = "Sound played as characters appear" })
 ---Characters revealed between sound plays
 Typing.soundEvery = onlr.property.integer(2, { min = 1, description = "Number of characters per sound trigger" })
+---Mixer category of the typing sounds
+Typing.kind = onlr.property.string("", {
+  description = "Mixer category in onlr.audio.mixer (such as effects); leave empty for full volume",
+})
 ---Random pitch range for typing sounds
 Typing.pitch = onlr.property.group({
   min = onlr.property.number(0.9, { min = 0.01, description = "Lowest pitch multiplier" }),
@@ -112,6 +117,7 @@ function Typing:next(timed, skipping)
       local source = self:soundOf(k)
       if source and (self.sounded - 1) % self.soundEvery == 0 then
         source:stop()
+        source:setVolume(mix.volumeOf(self.kind, "onlr.typing on " .. self.node.name))
         source:setPitch(self.pitch.min + love.math.random() * (self.pitch.max - self.pitch.min))
         source:play()
       end

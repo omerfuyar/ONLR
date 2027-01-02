@@ -1,4 +1,4 @@
--- anim8: balls of one sprite sheet that roll, and jump at a click.
+-- onlr.animation: balls of one sprite sheet that roll, and jump at a click.
 ---@type onlr.NodeFile
 return {
   format = 1,
@@ -6,8 +6,8 @@ return {
   name = "Animation",
   components = {
     room = {
-      about = "anim8.animation shows a sheet's frames in turn. A click plays jump once, then roll again. Marks on the jump's frames tell a script when it goes up and lands.",
-      title = "Animation of a sprite sheet (anim8)",
+      about = "onlr.animation shows a sheet's frames in turn. A click plays jump once, then roll again. Marks on the jump's frames tell a script when it goes up and lands.",
+      title = "Animation of a sprite sheet",
     },
   },
   children = {
@@ -19,7 +19,8 @@ return {
       sclX = 4,
       sclY = 4,
       components = {
-        anim8 = {
+        jumper = { label = "m4rk71" },
+        onlr = {
           animation = {
             animations = {
               { name = "roll", loop = true, frames = { { columns = "1-4", rows = "1", duration = 0.1 } } },
@@ -31,9 +32,6 @@ return {
             },
             grid = { frameHeight = 16, frameWidth = 16 },
           },
-        },
-        jumper = { label = "m4rk71" },
-        onlr = {
           sprite = { image = "images/sheet.png", origin = { x = 8, y = 8 } },
         },
       },
@@ -53,7 +51,8 @@ return {
       sclX = 4,
       sclY = 4,
       components = {
-        anim8 = {
+        jumper = { label = "m4rk72" },
+        onlr = {
           animation = {
             animations = {
               { name = "roll", loop = true, frames = { { columns = "1-4", rows = "1", duration = 0.3 } } },
@@ -65,9 +64,6 @@ return {
             },
             grid = { frameHeight = 16, frameWidth = 16 },
           },
-        },
-        jumper = { label = "m4rk72" },
-        onlr = {
           sprite = { color = { 0.6, 0.8, 1, 1 }, image = "images/sheet.png", origin = { x = 8, y = 8 } },
         },
       },

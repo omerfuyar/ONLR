@@ -14,7 +14,7 @@ return {
     -- the roller's animations as the editor holds them, each as "name loop: columns/rows/duration mark, ..."
     local function animations()
       local file = assert(load(test.call("onlr.text", "nodes/start.lua"), "start", "t", {}))()
-      local held = file.children[1].components.anim8.animation
+      local held = file.children[1].components.onlr.animation
       local list = {}
       for i, animation in ipairs(held.animations) do
         local runs = {}
@@ -34,7 +34,7 @@ return {
     end, 60, "the preview is ready")
     test.call("onlr.openFile", "nodes/start.lua")
     test.waitUntil(function()
-      return test.call("onlr.typeInfo", "anim8.animation") ~= nil
+      return test.call("onlr.typeInfo", "onlr.animation") ~= nil
     end, 30, "the preview tells the type")
     test.call("onlr.choose", "nodes/start.lua", { "r0ller" }, false, false)
     test.call("ecs.workspace.switch6")
@@ -211,7 +211,7 @@ return {
     test.wait(0.5)
     test.match(test.errors(), {}, "no plugin failed")
     for _, entry in ipairs(test.call("console.entries")) do
-      check(entry.level ~= "error" and not entry.text:find("anim8", 1, true), "the console says something is wrong: " .. entry.text)
+      check(entry.level ~= "error" and not entry.text:find("onlr.animation", 1, true), "the console says something is wrong: " .. entry.text)
     end
   end,
 }

@@ -1,5 +1,5 @@
 -- The panels of the Animation workspace (DESIGN 13.14). Sheet shows the image that the chosen node's sprite shows, cut by the grid of its
--- animations' component, a type that declares editorAnimations (DESIGN 6.5): a click or a drag over its frames adds them to the chosen
+-- onlr.animation (DESIGN 10.3): a click or a drag over its frames adds them to the chosen
 -- animation. Over a sprite without animations it picks the part that the sprite shows, as sheetpick.lua does. Frames holds the component's animations, and the chosen one's frames in time, as wide as each shows, with a picture that plays.
 -- animationstate.lua holds what both show, and the edits.
 
@@ -58,8 +58,8 @@ end
 
 local function nothing(panel)
   return ui.column({ id = "root", grow = 1, padding = 8 }, {
-    drawn.nothing(panel, drawn.ANIMATIONS, state.file, state.path, { choose = "Choose a node with a sprite in the hierarchy.",
-      lacks = "has no sprite animations.", add = "Add animations", several = "Choose a component that plays a sprite's frames" }),
+    drawn.nothing(drawn.ANIMATION, state.file, state.path, { choose = "Choose a node with a sprite in the hierarchy.",
+      lacks = "has no sprite animations.", add = "Add animations" }),
   })
 end
 

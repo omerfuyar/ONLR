@@ -1,10 +1,10 @@
--- The component type audio.listener: where the game hears from. A sound with a place (audio.source's positional) is
+-- The component type onlr.audio.listener: where the game hears from. A sound with a place (onlr.audio.source's positional) is
 -- louder near it, and from its left or its right. On a camera's node it hears from the camera's point, and elsewhere
 -- from its node's place, such as the player's.
 local onlr = require("onlr")
 
 ---Audio listener position for positional sounds.
----@class audio.listener : onlr.Component
+---@class onlr.audio.listener : onlr.Component
 local Listener = {}
 
 Listener.description = "Audio listener position for positional sounds."
@@ -16,7 +16,7 @@ Listener.distanceModel = onlr.property.choice("inverseclamped", {
 })
 
 -- LÖVE has one listener, so one component is it at a time.
----@type audio.listener?
+---@type onlr.audio.listener?
 local running
 
 -- The place that it hears from: the camera's point on a camera's node, or the node's place.
@@ -36,7 +36,7 @@ end
 
 function Listener:enable()
   if running and running ~= self and not running.node:isDestroyed() and running:isEnabled() then
-    error("audio.listener: a game has one listener, and " .. running.node.name .. " has it", 0)
+    error("onlr.audio.listener: a game has one listener, and " .. running.node.name .. " has it", 0)
   end
   running = self
   apply(self)

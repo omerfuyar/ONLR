@@ -2,7 +2,7 @@
 return {
   format = 1,
   name = "State machine",
-  id = "org.onlr.samples.statemachine",
+  id = "org.onlr.samples.states",
   gameVersion = "0.1.0",
   loveVersion = "11.5",
   startNode = "nodes/start.lua",

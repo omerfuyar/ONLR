@@ -303,7 +303,7 @@ local function keptView()
 end
 
 -- loadEditor: the preview calls it once a node's components are made, and after each change of their values (DESIGN 6.5).
--- anim8's sets the sprite's quad to the first frame of the animation that plays first, so the view shows that frame.
+-- onlr.animation's sets the sprite's quad to the first frame of the animation that plays first, so the view shows that frame.
 local function animationView()
   local runner = editor.start("animation", "preview")
   runner.send({ type = "view", id = 1, path = "nodes/start.lua", x = 0, y = 0, zoom = 1, width = 160, height = 120 })
@@ -311,7 +311,7 @@ local function animationView()
   local bounds = assert(runner.expect("bounds"), "no bounds")
   check.equal(assert(nodeOf(bounds, "r0ller")).rect, { -8, -8, 16, 16 }, "the roller shows one frame, not the whole sheet")
   runner.send({ type = "shown", id = 1 })
-  runner.send({ type = "change", path = "nodes/start.lua", node = "r0ller", values = { ["anim8.animation"] = { grid = { frameWidth = 8 } } } })
+  runner.send({ type = "change", path = "nodes/start.lua", node = "r0ller", values = { ["onlr.animation"] = { grid = { frameWidth = 8 } } } })
   runner.expect("frame")
   bounds = assert(runner.expect("bounds"), "no bounds after a change")
   check.equal(assert(nodeOf(bounds, "r0ller")).rect, { -8, -8, 8, 16 }, "a changed value makes the frames again")

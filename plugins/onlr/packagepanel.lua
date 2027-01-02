@@ -44,8 +44,8 @@ end
 -- what a test reads of the panel, which no session keeps (OpenECS DESIGN 4.1)
 function Packages:testState()
   local ids = { "all", "none", "apply", "cancel", "showUses", "checkUpdates", "showDynamic", "packages", "chosenScroll",
-    "section:builtin", "section:firstParty", "section:user",
-    "packages:builtin", "packages:firstParty", "packages:user" }
+    "section:love", "section:firstParty", "section:user",
+    "packages:love", "packages:firstParty", "packages:user" }
   for _, entry in ipairs(project.folder() ~= "" and project.packages() or {}) do
     ids[#ids + 1] = "tick:" .. entry.name
     ids[#ids + 1] = "Update" .. entry.name
@@ -255,8 +255,8 @@ function Packages:view()
   local used = uses()
   local dynamic = packaging.dynamicRequires()
   local remotes = packaging.remoteUpdates()
-  local groups = { builtin = {}, firstParty = {}, user = {} }
-  local groupEntries = { builtin = {}, firstParty = {}, user = {} }
+  local groups = { love = {}, firstParty = {}, user = {} }
+  local groupEntries = { love = {}, firstParty = {}, user = {} }
   local chosenEntry, held = nil, 0
   for _, entry in ipairs(list) do
     local holds = entry.theirs ~= nil
@@ -324,7 +324,7 @@ function Packages:view()
   end
   local sections = {}
   for _, spec in ipairs({
-    { key = "builtin", title = "Built-in (LÖVE)" },
+    { key = "love", title = "LÖVE's own" },
     { key = "firstParty", title = "First-party" },
     { key = "user", title = "User's" },
   }) do
